@@ -1,0 +1,76 @@
+{{- /*
+=============================================================================
+File        : charts/tasktracker/templates/smoke-test-job.yaml
+Assignment  : DSO202 Assignment 4
+Descriptor  : Unit IV 4.3.2 - sync waves and hooks; 4.3.3 - health checks
+Purpose     : A PostSync hook (Listing 13). Argo CD creates this Job only after
+              every resource in the sync has been applied and is Healthy. If
+              the Job fails, the sync is marked as failed.
+Note        : Helm ignores the argocd.argoproj.io annotations, so
+              'helm template' still renders this Job as an ordinary Job.
+Changed from Listing 13:
+  - 'backend-svc' replaced by the real Service name from the helper
+    (tasktracker-backend) and the port by backend.port, so the test can never
+    point at a Service that does not exist.
+  - image and resources come from smokeTest in values.yaml (C1, C7).
+=============================================================================
+*/ -}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-smoke-test
+  labels:
+    {{- include "tasktracker.labels" . | nindent 4 }}
+    tier: smoke-test
+  annotations:
+    argocd.argoproj.io/hook: PostSync
+    # BeforeHookCreation removes the previous run's Job just before the next
+    # run creates a new one, so the most recent result stays available for
+    # 'kubectl logs' between syncs.
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 120
+  template:
+    metadata:
+      labels:
+        {{- include "tasktracker.selectorLabels" . | nindent 8 }}
+        tier: smoke-test
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+      containers:
+        - name: smoke-test
+          image: "{{ .Values.smokeTest.image.repository }}:{{ .Values.smokeTest.image.tag }}"
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          # Requests and limits are stated because the namespace ResourceQuota
+          # requires them on every Pod (C7).
+          resources:
+            {{- toYaml .Values.smokeTest.resources | nindent 12 }}
+          command:
+            - /bin/sh
+            - -c
+            - |
+              # Ten attempts, three seconds apart.
+              # GET /api/tasks reaches the database, so success proves the
+              # backend, the Service, and the database are working together.
+              URL="http://{{ include "tasktracker.backendName" . }}:{{ .Values.backend.port }}/api/tasks"
+              for attempt in 1 2 3 4 5 6 7 8 9 10; do
+                if wget -q -T 3 -O - "$URL"; then
+                  echo
+                  echo "smoke test passed on attempt ${attempt}: $URL"
+                  exit 0
+                fi
+                echo "attempt ${attempt} failed: $URL"
+                sleep 3
+              done
+              exit 1
