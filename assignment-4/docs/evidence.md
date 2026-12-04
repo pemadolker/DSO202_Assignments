@@ -329,13 +329,69 @@ argocd-server: v3.5.6
 The chart renders (1.4, plus the smoke-test Job added in Task 5): ConfigMap, Deployment, Job, Service, ServiceAccount, StatefulSet. The `namespaceResourceWhitelist` in `argocd/projects/dso202.yaml` lists exactly these six kinds, the same six as Listing 8, so nothing was added or removed. ServiceAccount is needed because the backend runs under its own ServiceAccount, as in A2. No PersistentVolumeClaim is needed, because the database PVC comes from the StatefulSet's `volumeClaimTemplates` and is created by the StatefulSet controller, not by Argo CD.
 
 <!-- AUTO:t3-whitelist -->
-_(filled in by ev)_
+```text
+$ helm template tasktracker charts/tasktracker -f environments/dev/values.yaml | grep '^kind:' | sort -u
+kind: ConfigMap
+kind: Deployment
+kind: Service
+kind: ServiceAccount
+kind: StatefulSet
+
+$ grep -A1 -E '^\s+- group:' argocd/projects/dso202.yaml | grep 'kind:'
+      kind: Deployment
+      kind: StatefulSet
+      kind: Service
+      kind: ConfigMap
+      kind: ServiceAccount
+      kind: Job
+```
 <!-- /AUTO:t3-whitelist -->
 
 ### 3.2 After applying bootstrap/root
 
 <!-- AUTO:t3-apply -->
-_(filled in by ev)_
+```text
+$ kubectl get appproject,application -n argocd
+NAME                              AGE
+appproject.argoproj.io/default    60m
+appproject.argoproj.io/dso202     67s
+appproject.argoproj.io/platform   23m
+
+NAME                           SYNC STATUS   HEALTH STATUS
+application.argoproj.io/root   Synced        Healthy
+
+$ argocd app get root
+Name:               argocd/root
+Project:            platform
+Server:             https://kubernetes.default.svc
+Namespace:          argocd
+URL:                https://localhost:8080/applications/root
+Source:
+- Repo:             https://github.com/pemadolker/DSO202_Assignments.git
+  Target:           main
+  Path:             assignment-4/argocd
+SyncWindow:         Sync Allowed
+Sync Policy:        Automated (Prune)
+Sync Status:        Synced to main (5fcea71)
+Health Status:      Healthy
+
+GROUP        KIND        NAMESPACE  NAME    STATUS  HEALTH  HOOK  MESSAGE
+argoproj.io  AppProject  argocd     dso202  Synced                appproject.argoproj.io/dso202 created
+
+$ argocd proj get dso202
+Name:                        dso202
+Description:                 Task Tracker workloads for the dev and staging environments
+Destinations:                https://kubernetes.default.svc,dso202-dev
+                             https://kubernetes.default.svc,dso202-staging
+Repositories:                https://github.com/pemadolker/DSO202_Assignments.git
+Source Namespaces:           <none>
+Scoped Repositories:         <none>
+Allowed Cluster Resources:   <none>
+Scoped Clusters:             <none>
+Denied Namespaced Resources: <none>
+Signature keys:              <none>
+Orphaned Resources:          disabled
+```
 <!-- /AUTO:t3-apply -->
 
 `dso202` appears in the resource list of `argocd app get root`, so it was created by the root, not by me.
