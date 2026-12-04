@@ -409,13 +409,36 @@ Answer Q1: README section 9.
 ### 4.1 Controller installed through Git
 
 <!-- AUTO:t4-controller -->
-_(filled in by ev)_
+```text
+$ kubectl get applications -n argocd
+NAME             SYNC STATUS   HEALTH STATUS
+root             Synced        Healthy
+sealed-secrets   Synced        Healthy
+
+$ kubectl get pods -n sealed-secrets
+NAME                                        READY   STATUS    RESTARTS   AGE
+sealed-secrets-controller-8b5ffdf69-vdnfz   1/1     Running   0          14m
+
+$ kubectl get crd sealedsecrets.bitnami.com
+NAME                        CREATED AT
+sealedsecrets.bitnami.com   2026-12-04T11:22:21Z
+```
 <!-- /AUTO:t4-controller -->
 
 ### 4.2 Sealing key backup (existence and permissions only, never the contents)
 
 <!-- AUTO:t4-backup -->
-_(filled in by ev)_
+```text
+$ mkdir -p ~/dso202-keys
+
+$ kubectl get secret -n sealed-secrets -l sealedsecrets.bitnami.com/sealed-secrets-key -o yaml > ~/dso202-keys/sealing-key.backup.yaml
+
+$ chmod 600 ~/dso202-keys/sealing-key.backup.yaml
+
+$ ls -l ~/dso202-keys/
+total 8
+-rw------- 1 pema pema 7087 Dec  4 17:37 sealing-key.backup.yaml
+```
 <!-- /AUTO:t4-backup -->
 
 ### 4.3 Sealed files
