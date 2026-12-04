@@ -22,7 +22,54 @@ Every item is a command I ran and its output. Commands are run from `assignment-
 ### 1.1 Tool check (section 3.2)
 
 <!-- AUTO:t1-tools -->
-_(filled in by ev)_
+```text
+$ docker version --format '{{.Server.Version}}'
+29.3.1
+
+$ kind version
+kind v0.32.0 go1.26.3 linux/amd64
+
+$ kubectl version --client
+Client Version: v1.37.1
+Kustomize Version: v5.8.1
+
+$ helm version --short
+v4.3.0+gbec5b06
+
+$ git --version
+git version 2.53.0
+
+$ argocd version --client
+argocd: v3.5.6+c2b1e30
+  BuildDate: 2026-10-20T19:01:52Z
+  GitCommit: c2b1e3017e2cec86b122172e861dcd026453ae44
+  GitTreeState: clean
+  GoVersion: go1.26.10
+  Compiler: gc
+  Platform: linux/amd64
+
+$ kubeseal --version
+kubeseal version: 0.40.0
+
+$ helm repo add sealed-secrets https://bitnami.github.io/sealed-secrets
+"sealed-secrets" already exists with the same configuration, skipping
+
+$ helm repo update
+Hang tight while we grab the latest from your chart repositories...
+...Successfully got an update from the "hashicorp" chart repository
+...Successfully got an update from the "sealed-secrets" chart repository
+...Successfully got an update from the "podinfo" chart repository
+...Successfully got an update from the "kong" chart repository
+...Successfully got an update from the "argo" chart repository
+Update Complete. ⎈Happy Helming!⎈
+
+$ helm search repo sealed-secrets/sealed-secrets --versions | head -5
+NAME                         	CHART VERSION	APP VERSION	DESCRIPTION                                  
+sealed-secrets/sealed-secrets	2.22.0       	0.41.2     	Helm chart for the sealed-secrets controller.
+sealed-secrets/sealed-secrets	2.21.0       	0.41.2     	Helm chart for the sealed-secrets controller.
+sealed-secrets/sealed-secrets	2.20.0       	0.40.0     	Helm chart for the sealed-secrets controller.
+sealed-secrets/sealed-secrets	2.19.3       	0.39.1     	Helm chart for the sealed-secrets controller.
+```
 <!-- /AUTO:t1-tools -->
 
 ### 1.2 Chart contract
@@ -44,19 +91,76 @@ _(filled in by ev)_
 ### 1.3 helm lint
 
 <!-- AUTO:t1-lint -->
-_(filled in by ev)_
+```text
+$ helm lint charts/tasktracker -f environments/dev/values.yaml
+==> Linting charts/tasktracker
+[INFO] Chart.yaml: icon is recommended
+
+1 chart(s) linted, 0 chart(s) failed
+
+$ helm lint charts/tasktracker -f environments/staging/values.yaml
+==> Linting charts/tasktracker
+[INFO] Chart.yaml: icon is recommended
+
+1 chart(s) linted, 0 chart(s) failed
+```
 <!-- /AUTO:t1-lint -->
 
 ### 1.4 Kinds rendered by the chart (used again in Task 3)
 
 <!-- AUTO:t1-kinds -->
-_(filled in by ev)_
+```text
+$ helm template tasktracker charts/tasktracker -f environments/dev/values.yaml | grep '^kind:' | sort | uniq -c
+      1 kind: ConfigMap
+      2 kind: Deployment
+      3 kind: Service
+      1 kind: ServiceAccount
+      1 kind: StatefulSet
+
+$ helm template tasktracker charts/tasktracker -f environments/staging/values.yaml | grep '^kind:' | sort | uniq -c
+      1 kind: ConfigMap
+      2 kind: Deployment
+      3 kind: Service
+      1 kind: ServiceAccount
+      1 kind: StatefulSet
+```
 <!-- /AUTO:t1-kinds -->
 
 ### 1.5 Cluster
 
 <!-- AUTO:t1-cluster -->
-_(filled in by ev)_
+```text
+$ kind create cluster --name dso202-gitops --config cluster/kind-cluster.yaml
+Creating cluster "dso202-gitops" ...
+ • Ensuring node image (kindest/node:v1.36.1) 🖼  ...
+ ✓ Ensuring node image (kindest/node:v1.36.1) 🖼
+ • Preparing nodes 📦   ...
+ ✓ Preparing nodes 📦 
+ • Writing configuration 📜  ...
+ ✓ Writing configuration 📜
+ • Starting control-plane 🕹️  ...
+ ✓ Starting control-plane 🕹️
+ • Installing CNI 🔌  ...
+ ✓ Installing CNI 🔌
+ • Installing StorageClass 💾  ...
+ ✓ Installing StorageClass 💾
+Set kubectl context to "kind-dso202-gitops"
+You can now use your cluster with:
+
+kubectl cluster-info --context kind-dso202-gitops
+
+Have a nice day! 👋
+
+$ kubectl config current-context
+kind-dso202-gitops
+
+$ kubectl get nodes
+NAME                          STATUS     ROLES           AGE   VERSION
+dso202-gitops-control-plane   NotReady   control-plane   9s    v1.36.1
+
+$ docker ps --filter name=dso202-gitops --format '{{.Names}}   {{.Ports}}'
+dso202-gitops-control-plane   0.0.0.0:30080->30080/tcp, 127.0.0.1:43555->6443/tcp
+```
 <!-- /AUTO:t1-cluster -->
 
 The `docker ps` line shows host port 30080 mapped to the node.
