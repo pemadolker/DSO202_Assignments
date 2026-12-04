@@ -31,3 +31,5 @@ patches:
   - path: argocd-rbac-cm-patch.yaml
   - path: argocd-cmd-params-cm-patch.yaml
   - path: argocd-repo-server-patch.yaml
+  - path: argocd-cmd-params-cm-patch.yaml
+  - path: argocd-repo-server-patch.yaml

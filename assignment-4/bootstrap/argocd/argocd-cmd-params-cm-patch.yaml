@@ -1,12 +1,6 @@
-# =============================================================================
 # File        : assignment-4/bootstrap/argocd/argocd-cmd-params-cm-patch.yaml
-# Assignment  : DSO202 Assignment 4
-# Descriptor  : Unit IV 4.2 - installation and configuration
-# Purpose     : Lets the application controller wait up to 15 minutes for the
-#               repo-server. From this cluster GitHub is reached at about
-#               85 KB/s, so the first clone of the repository took about three
-#               minutes, longer than the default 60 seconds.
-# =============================================================================
+# Purpose     : Lets the controller wait up to 15 minutes for the repo-server;
+#               GitHub is reached at about 85 KB/s from this cluster.
 apiVersion: v1
 kind: ConfigMap
 metadata:

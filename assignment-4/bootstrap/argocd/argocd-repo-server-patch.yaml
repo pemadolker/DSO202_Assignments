@@ -1,12 +1,5 @@
-# =============================================================================
 # File        : assignment-4/bootstrap/argocd/argocd-repo-server-patch.yaml
-# Assignment  : DSO202 Assignment 4
-# Descriptor  : Unit IV 4.2 - installation and configuration
-# Purpose     : Raises the repo-server limits for git commands from the default
-#               90 seconds to 15 minutes. The first `git fetch` over a slow
-#               link failed at 90 seconds and restarted from zero every time,
-#               so the repository could never finish downloading.
-# =============================================================================
+# Purpose     : Raises git command limits from 90 seconds to 15 minutes.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
