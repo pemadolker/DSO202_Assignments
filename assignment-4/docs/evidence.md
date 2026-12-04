@@ -446,13 +446,103 @@ total 8
 Both files were made with `kubectl create secret generic tasktracker-credentials --namespace <ns> --from-env-file=secrets-plain/<env>.env --dry-run=client -o yaml | kubeseal --format yaml`. Dev and staging use different passwords. Only the key names and the start of each ciphertext are shown.
 
 <!-- AUTO:t4-sealed -->
-_(filled in by ev)_
+```text
+$ grep -E '^(kind|  name|  namespace)|^    (DB_|POSTGRES_)' platform/dev/tasktracker-credentials.sealed.yaml | cut -c1-48
+kind: SealedSecret
+  name: tasktracker-credentials
+  namespace: dso202-dev
+    DB_PASSWORD: AgAEQrc5LIoY9OTWDCYVrZ2R43uMbHv
+    DB_USER: AgANmWfYbGbcYYRAoWDCCZC4ER4wUqZPI+5
+    POSTGRES_PASSWORD: AgBtMBWA7pLuByNn5xNPaU2UA
+    POSTGRES_USER: AgAzEW3s3iEOgcKcFbOuUTFog2dhP
+
+$ grep -E '^(kind|  name|  namespace)|^    (DB_|POSTGRES_)' platform/staging/tasktracker-credentials.sealed.yaml | cut -c1-48
+kind: SealedSecret
+  name: tasktracker-credentials
+  namespace: dso202-staging
+    DB_PASSWORD: AgBddqXcXk9oZyPto8skOz4clhVQ1S+
+    DB_USER: AgA7AuWIiqE6LLR/r7G7viZg1A8saG1yKJr
+    POSTGRES_PASSWORD: AgBRSbuK4bj+VygcnGIiSCv2f
+    POSTGRES_USER: AgAmJ7d87tKS1Pt2V+M71hFrA1EXB
+```
 <!-- /AUTO:t4-sealed -->
 
 ### 4.4 Result in the cluster
 
 <!-- AUTO:t4-result -->
-_(filled in by ev)_
+```text
+$ wait-apps.sh 600
+watching Applications in argocd (start 17:45:23, timeout 600s)
++00:00  root                   OutOfSync/Healthy
++00:00  sealed-secrets         Synced/Healthy
++00:05  platform-dev           Synced/Healthy
++00:05  platform-staging       Synced/Healthy
++00:05  root                   Synced/Healthy
+all Applications Synced/Healthy after 0m21s
+
+$ kubectl get applications -n argocd
+NAME               SYNC STATUS   HEALTH STATUS
+platform-dev       Synced        Healthy
+platform-staging   Synced        Healthy
+root               Synced        Healthy
+sealed-secrets     Synced        Healthy
+
+$ kubectl get namespaces | grep dso202
+dso202-dev           Active   19s
+dso202-staging       Active   19s
+
+$ kubectl get sealedsecret -n dso202-dev
+NAME                      STATUS   SYNCED   AGE
+tasktracker-credentials            True     19s
+
+$ kubectl get sealedsecret -n dso202-staging
+NAME                      STATUS   SYNCED   AGE
+tasktracker-credentials            True     18s
+
+$ kubectl describe secret tasktracker-credentials -n dso202-dev
+Name:         tasktracker-credentials
+Namespace:    dso202-dev
+Labels:       <none>
+Annotations:  <none>
+
+Type:  Opaque
+
+Data
+====
+DB_PASSWORD:        24 bytes
+DB_USER:            9 bytes
+POSTGRES_PASSWORD:  24 bytes
+POSTGRES_USER:      9 bytes
+
+$ kubectl describe secret tasktracker-credentials -n dso202-staging
+Name:         tasktracker-credentials
+Namespace:    dso202-staging
+Labels:       <none>
+Annotations:  <none>
+
+Type:  Opaque
+
+Data
+====
+DB_PASSWORD:        24 bytes
+DB_USER:            9 bytes
+POSTGRES_PASSWORD:  24 bytes
+POSTGRES_USER:      9 bytes
+
+$ kubectl get resourcequota,limitrange -n dso202-dev
+NAME                     REQUEST   LIMIT   AGE
+resourcequota/ns-quota                     19s
+
+NAME                          CREATED AT
+limitrange/container-limits   2026-12-04T11:45:26Z
+
+$ kubectl get resourcequota,limitrange -n dso202-staging
+NAME                     REQUEST   LIMIT   AGE
+resourcequota/ns-quota                     20s
+
+NAME                          CREATED AT
+limitrange/container-limits   2026-12-04T11:45:26Z
+```
 <!-- /AUTO:t4-result -->
 
 ### 4.5 No plaintext in Git
@@ -460,7 +550,21 @@ _(filled in by ev)_
 Every distinct credential value (the dev user, dev password, staging user, staging password) was searched for in the whole history with `git log -p --all -S'<value>'`. The values themselves are not written here; each search printed nothing.
 
 <!-- AUTO:t4-history -->
-_(filled in by ev)_
+```text
+$ histcheck.sh
+value for dev DB_USER/POSTGRES_USER (hidden): git log --all -S'<dev DB_USER/POSTGRES_USER>'        -> commits found: 0
+git log --all -S'<dev DB_USER/POSTGRES_USER, base64>' -> commits found: 0
+value for dev DB_PASSWORD/POSTGRES_PASSWORD (hidden): git log --all -S'<dev DB_PASSWORD/POSTGRES_PASSWORD>'        -> commits found: 0
+git log --all -S'<dev DB_PASSWORD/POSTGRES_PASSWORD, base64>' -> commits found: 0
+value for staging DB_USER/POSTGRES_USER (hidden): git log --all -S'<staging DB_USER/POSTGRES_USER>'        -> commits found: 0
+git log --all -S'<staging DB_USER/POSTGRES_USER, base64>' -> commits found: 0
+value for staging DB_PASSWORD/POSTGRES_PASSWORD (hidden): git log --all -S'<staging DB_PASSWORD/POSTGRES_PASSWORD>'        -> commits found: 0
+git log --all -S'<staging DB_PASSWORD/POSTGRES_PASSWORD, base64>' -> commits found: 0
+
+$ git status --short --ignored assignment-4
+ M assignment-4/docs/evidence.md
+!! assignment-4/secrets-plain/
+```
 <!-- /AUTO:t4-history -->
 
 Answer Q2: README section 9.
