@@ -576,7 +576,36 @@ Answer Q2: README section 9.
 ### 5.1 Baseline tag
 
 <!-- AUTO:t5-tag -->
-_(filled in by ev)_
+```text
+$ git ls-remote --tags origin
+11b817a8d206d99238e52e495beee72232bdf378	refs/tags/v1.0.0
+c9426522d0329ce611c19b01fec388f48766bf50	refs/tags/v1.0.0^{}
+
+$ git show v1.0.0 --stat --format='%h %s' | head -5
+tag v1.0.0
+Tagger: pemadolker <02230294.cst@rub.edu.bt>
+
+Baseline release: images 1.0
+c942652 A4 Task 5: add PostSync smoke-test Job calling tasktracker-backend
+
+$ git ls-tree -r --name-only v1.0.0 -- charts environments
+charts/tasktracker/.helmignore
+charts/tasktracker/Chart.yaml
+charts/tasktracker/templates/_helpers.tpl
+charts/tasktracker/templates/backend-deployment.yaml
+charts/tasktracker/templates/backend-service.yaml
+charts/tasktracker/templates/backend-serviceaccount.yaml
+charts/tasktracker/templates/configmap.yaml
+charts/tasktracker/templates/db-service.yaml
+charts/tasktracker/templates/db-statefulset.yaml
+charts/tasktracker/templates/frontend-deployment.yaml
+charts/tasktracker/templates/frontend-service.yaml
+charts/tasktracker/templates/smoke-test-job.yaml
+charts/tasktracker/values.schema.json
+charts/tasktracker/values.yaml
+environments/dev/values.yaml
+environments/staging/values.yaml
+```
 <!-- /AUTO:t5-tag -->
 
 ### 5.2 Wave order in dev
@@ -584,233 +613,22 @@ _(filled in by ev)_
 Applications and Pods sorted by the time they were created and became Ready:
 
 <!-- AUTO:t5-waves -->
-_(filled in by ev)_
-<!-- /AUTO:t5-waves -->
-
-### 5.3 Smoke test and dev status
-
-<!-- AUTO:t5-smoke -->
-_(filled in by ev)_
-<!-- /AUTO:t5-smoke -->
-
-### 5.4 CRUD cycle in dev
-
-In the browser at `http://localhost:30080` (screenshot below), and through the backend API on the port-forward the dev frontend uses (`localhost:8090`):
-
-<!-- AUTO:t5-crud -->
-_(filled in by ev)_
-<!-- /AUTO:t5-crud -->
-
-### 5.5 Staging, before and after the first sync (with the root Application)
-
-<!-- AUTO:t5-staging -->
-_(filled in by ev)_
-<!-- /AUTO:t5-staging -->
-
-### 5.6 All Applications
-
-<!-- AUTO:t5-apps -->
-_(filled in by ev)_
-<!-- /AUTO:t5-apps -->
-
-### 5.7 Screenshots
-
-![tasktracker-dev resource tree](img/task5-dev-tree.png)
-
-![dev frontend at localhost:30080 after the CRUD cycle](img/task5-dev-frontend.png)
-
-![staging frontend at localhost:8081](img/task5-staging-frontend.png)
-
-Answer Q3: README section 9.
-
----
-
-## Task 6: Access control for Argo CD users
-
-### 6.1 Accounts
-
-<!-- AUTO:t6-accounts -->
-_(filled in by ev)_
-<!-- /AUTO:t6-accounts -->
-
-### 6.2 reviewer before the logs rule
-
-<!-- AUTO:t6-before -->
-_(filled in by ev)_
-<!-- /AUTO:t6-before -->
-
-In the private browser window as `reviewer`, the Sync button was refused and Pod logs were hidden.
-
-### 6.3 Logs rule added by a commit
-
-<!-- AUTO:t6-logs -->
-_(filled in by ev)_
-<!-- /AUTO:t6-logs -->
-
-### 6.4 Screenshot
-
-![reviewer session showing Pod logs](img/task6-reviewer-logs.png)
-
-Answer Q4: README section 9.
-
----
-
-## Task 7: A release, a faulty release, and recovery
-
-### 7.1 Pull requests
-
-![pull request list](img/task7-pull-requests.png)
-
-<!-- AUTO:t7-prs -->
-_(filled in by ev)_
-<!-- /AUTO:t7-prs -->
-
-### 7.2 Part A: frontend 1.1 in dev
-
-<!-- AUTO:t7-a-dev -->
-_(filled in by ev)_
-<!-- /AUTO:t7-a-dev -->
-
-### 7.3 Part A: promotion to staging (OutOfSync before the sync, then synced)
-
-<!-- AUTO:t7-a-staging -->
-_(filled in by ev)_
-<!-- /AUTO:t7-a-staging -->
-
-### 7.4 Part B: the faulty backend release (observed, not touched)
-
-<!-- AUTO:t7-b-observe -->
-_(filled in by ev)_
-<!-- /AUTO:t7-b-observe -->
-
-### 7.5 Part B: diagnosis from the logs
-
-<!-- AUTO:t7-b-diagnose -->
-_(filled in by ev)_
-<!-- /AUTO:t7-b-diagnose -->
-
-### 7.6 Part B: argocd app rollback is refused
-
-<!-- AUTO:t7-b-rollback -->
-_(filled in by ev)_
-<!-- /AUTO:t7-b-rollback -->
-
-### 7.7 Part B: recovery by git revert
-
-<!-- AUTO:t7-b-revert -->
-_(filled in by ev)_
-<!-- /AUTO:t7-b-revert -->
-
-### 7.8 Part B: fix forward
-
-<!-- AUTO:t7-b-fix -->
-_(filled in by ev)_
-<!-- /AUTO:t7-b-fix -->
-
-### 7.9 Fixed release promoted; staging never ran the faulty backend
-
-<!-- AUTO:t7-promote -->
-_(filled in by ev)_
-<!-- /AUTO:t7-promote -->
-
-### 7.10 History
-
-<!-- AUTO:t7-history -->
-_(filled in by ev)_
-<!-- /AUTO:t7-history -->
-
-Answer Q5: README section 9.
-
----
-
-## Task 8: Drift, pruning and project guardrails
-
-Each drill: prediction written before running anything, the commands and output, then one sentence on whether the prediction held and why.
-
-### Drill 1: drift in dev is reverted
-
-<!-- AUTO:d1 -->
-_(filled in by ev)_
-<!-- /AUTO:d1 -->
-
-### Drill 2: drift in staging is reported, not reverted
-
-<!-- AUTO:d2 -->
-_(filled in by ev)_
-<!-- /AUTO:d2 -->
-
-### Drill 3: removing a file prunes the object
-
-<!-- AUTO:d3 -->
-_(filled in by ev)_
-<!-- /AUTO:d3 -->
-
-### Drill 4: the project rejects a kind it does not permit
-
-<!-- AUTO:d4 -->
-_(filled in by ev)_
-<!-- /AUTO:d4 -->
-
----
-
-## Task 9: Rebuild from Git
-
-### 9.1 Before
-
-<!-- AUTO:t9-before -->
-_(filled in by ev)_
-<!-- /AUTO:t9-before -->
-
-### 9.2 Delete and recreate the cluster
-
-<!-- AUTO:t9-cluster -->
-_(filled in by ev)_
-<!-- /AUTO:t9-cluster -->
-
-### 9.3 Restore the sealing key first
-
-<!-- AUTO:t9-key -->
-_(filled in by ev)_
-<!-- /AUTO:t9-key -->
-
-### 9.4 Bootstrap (nothing else applied by hand)
-
-<!-- AUTO:t9-bootstrap -->
-_(filled in by ev)_
-<!-- /AUTO:t9-bootstrap -->
-
-### 9.5 Applications coming up in wave order
-
-<!-- AUTO:t9-waves -->
-_(filled in by ev)_
-<!-- /AUTO:t9-waves -->
-
-### 9.6 Sign in and sync staging
-
-<!-- AUTO:t9-staging -->
-_(filled in by ev)_
-<!-- /AUTO:t9-staging -->
-
-### 9.7 Both environments work
-
-<!-- AUTO:t9-verify -->
-_(filled in by ev)_
-<!-- /AUTO:t9-verify -->
-
-### 9.8 Fresh key backup from the rebuilt cluster
-
-<!-- AUTO:t9-backup -->
-_(filled in by ev)_
-<!-- /AUTO:t9-backup -->
-
-Answer Q6: README section 9.
-
----
-
-## Task 10 (bonus): chart and values from separate sources
-
-<!-- AUTO:t10 -->
-_(filled in by ev)_
-<!-- /AUTO:t10 -->
+```text
+$ wait-apps.sh --except tasktracker-staging 900
+watching Applications in argocd (start 17:56:19, timeout 900s)
++00:00  platform-dev           Synced/Healthy
++00:00  platform-staging       Synced/Healthy
++00:00  root                   OutOfSync/Healthy
++00:00  sealed-secrets         Synced/Healthy
++00:10  root                   Synced/Healthy
++00:10  tasktracker-dev        OutOfSync/Healthy
++00:10  tasktracker-staging    OutOfSync/Missing
++00:16  root                   Synced/Progressing
++00:16  tasktracker-dev        OutOfSync/Progressing
+timeout after 900s
+
+$ kubectl get pods -n dso202-dev --sort-by=.metadata.creationTimestamp -o custom-columns='POD:.metadata.name,CREATED:.metadata.creationTimestamp,READY_AT:.status.conditions[?(@.type=="Ready")].lastTransitionTime,PHASE:.status.phase'
+POD   CREATED   READY_AT   PHASE
+```
 
 A separate values source is useful when the chart and the configuration change at different speeds or are owned by different people. For example, a platform team can pin the chart to a reviewed tag while each environment's values follow their own branch, so a values change (a new image tag) does not pull in untested template changes, and a chart upgrade can be rolled out to one environment at a time by moving only that source's revision.
