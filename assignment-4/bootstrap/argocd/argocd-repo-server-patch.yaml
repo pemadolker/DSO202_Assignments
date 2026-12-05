@@ -1,5 +1,7 @@
 # File        : assignment-4/bootstrap/argocd/argocd-repo-server-patch.yaml
-# Purpose     : Raises git command limits from 90 seconds to 15 minutes.
+# Purpose     : Raises the git exec limit from 90 seconds to 15 minutes. The git
+#               request timeout is set in argocd-cmd-params-cm instead, because
+#               upstream already reads ARGOCD_GIT_REQUEST_TIMEOUT from there.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -11,6 +13,4 @@ spec:
         - name: argocd-repo-server
           env:
             - name: ARGOCD_EXEC_TIMEOUT
-              value: "15m"
-            - name: ARGOCD_GIT_REQUEST_TIMEOUT
               value: "15m"

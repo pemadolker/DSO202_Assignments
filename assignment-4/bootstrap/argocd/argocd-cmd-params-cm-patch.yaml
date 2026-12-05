@@ -7,3 +7,5 @@ metadata:
   name: argocd-cmd-params-cm
 data:
   controller.repo.server.timeout.seconds: "900"
+  # Read by argocd-repo-server as ARGOCD_GIT_REQUEST_TIMEOUT (upstream valueFrom).
+  reposerver.git.request.timeout: "15m"
