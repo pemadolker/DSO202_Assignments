@@ -57,3 +57,12 @@ spec:
       kind: ServiceAccount
     - group: batch
       kind: Job
+    # Not rendered by the chart, but needed to SEE the workloads: Argo CD drops
+    # child resources of non-permitted kinds from an app's resource tree
+    # (controller/appcontroller.go, IterateHierarchyV2 + IsResourcePermitted).
+    # Without these two, no ReplicaSet or Pod appears under the Deployments and
+    # the log viewer finds no Pods, so the Task 6 logs rule could never be used.
+    - group: apps
+      kind: ReplicaSet
+    - group: ""
+      kind: Pod

@@ -87,7 +87,7 @@ No file uses `latest`, `stable`, `master` or `HEAD`. `dev` tracks the branch `ma
 
 **Two AppProjects.**
 - `platform` is administrator-level. It is the only project that may target the `argocd` namespace, and it owns the root, the Sealed Secrets controller and the platform objects.
-- `dso202` holds only the two workload Applications. It may deploy only to `dso202-dev` and `dso202-staging`, may create no cluster-scoped kinds, and may create only the six namespaced kinds the chart renders: Deployment, StatefulSet, Service, ConfigMap, ServiceAccount and Job.
+- `dso202` holds only the two workload Applications. It may deploy only to `dso202-dev` and `dso202-staging`, may create no cluster-scoped kinds, and may create only the six namespaced kinds the chart renders (Deployment, StatefulSet, Service, ConfigMap, ServiceAccount and Job) plus ReplicaSet and Pod. The chart never renders those two. They are listed because Argo CD leaves child resources of non-permitted kinds out of an application's resource tree, so without them no Pod is visible and Pod logs cannot be read (found in Task 6).
 
 So the chart can never create its own namespace, quota, Role or Secret. Task 8, Drill 4 shows that rule being enforced.
 
