@@ -1061,13 +1061,63 @@ Answer Q3: README section 9.
 ### 6.1 Accounts
 
 <!-- AUTO:t6-accounts -->
-_(filled in by ev)_
+```text
+$ argocd account list --argocd-context localhost:8080
+NAME      ENABLED  CAPABILITIES
+admin     true     login
+reviewer  true     login
+
+$ argocd context
+CURRENT  NAME            SERVER
+         localhost:8080  localhost:8080
+*        reviewer        localhost:8080
+
+$ argocd account get-user-info --argocd-context reviewer
+Logged In: true
+Username: reviewer
+Issuer: argocd
+Groups: 
+```
 <!-- /AUTO:t6-accounts -->
 
 ### 6.2 reviewer before the logs rule
 
 <!-- AUTO:t6-before -->
-_(filled in by ev)_
+```text
+$ grep -n 'reviewer, ' bootstrap/argocd/argocd-rbac-cm-patch.yaml
+21:    p, reviewer, applications, get, dso202/*, allow
+22:    p, reviewer, projects, get, dso202, allow
+30:    # p, reviewer, logs, get, dso202/*, allow
+
+$ kubectl get configmap argocd-rbac-cm -n argocd -o jsonpath='{.data.policy\.csv}' | grep -v '^ *#' | grep -v '^$'
+p, reviewer, applications, get, dso202/*, allow
+p, reviewer, projects, get, dso202, allow
+
+$ argocd account can-i get applications 'dso202/*' --argocd-context reviewer
+yes
+
+$ argocd account can-i sync applications 'dso202/*' --argocd-context reviewer
+no
+
+$ argocd account can-i get logs 'dso202/*' --argocd-context reviewer
+no
+
+$ argocd account can-i get projects platform --argocd-context reviewer
+no
+
+$ argocd account can-i get applications 'platform/*' --argocd-context reviewer
+no
+
+$ argocd app list --argocd-context reviewer -o name
+argocd/tasktracker-dev
+argocd/tasktracker-staging
+
+$ argocd app logs tasktracker-dev --kind Deployment --name tasktracker-backend --tail 3 --argocd-context reviewer
+{"level":"fatal","msg":"stream read failed: rpc error: code = PermissionDenied desc = permission denied: logs, get, dso202/tasktracker-dev, sub: reviewer, iat: 2026-12-05T18:45:00Z","time":"2026-12-06T00:46:02+06:00"}
+
+$ argocd proj get platform --argocd-context reviewer
+{"level":"fatal","msg":"rpc error: code = PermissionDenied desc = permission denied: projects, get, platform, sub: reviewer, iat: 2026-12-05T18:45:00Z","time":"2026-12-06T00:46:02+06:00"}
+```
 <!-- /AUTO:t6-before -->
 
 ### 6.3 Logs rule added by a commit
