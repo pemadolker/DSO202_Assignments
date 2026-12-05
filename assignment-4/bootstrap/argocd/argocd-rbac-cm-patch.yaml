@@ -27,4 +27,4 @@ data:
     # This ConfigMap belongs to the bootstrap layer, which Argo CD does not
     # manage: a commit alone changes nothing, and the change reaches the
     # cluster only when bootstrap/argocd is re-applied by hand.
-    # p, reviewer, logs, get, dso202/*, allow
+    p, reviewer, logs, get, dso202/*, allow
