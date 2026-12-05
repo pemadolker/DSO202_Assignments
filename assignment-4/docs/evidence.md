@@ -128,6 +128,11 @@ $ helm template tasktracker charts/tasktracker -f environments/staging/values.ya
 
 ### 1.5 Cluster
 
+Free memory and disk on the laptop, checked before creating the cluster:
+
+<!-- AUTO:t1-resources -->
+<!-- /AUTO:t1-resources -->
+
 <!-- AUTO:t1-cluster -->
 ```text
 $ kind create cluster --name dso202-gitops --config cluster/kind-cluster.yaml
@@ -149,17 +154,17 @@ You can now use your cluster with:
 
 kubectl cluster-info --context kind-dso202-gitops
 
-Have a nice day! 👋
+Thanks for using kind! 😊
 
 $ kubectl config current-context
 kind-dso202-gitops
 
 $ kubectl get nodes
 NAME                          STATUS     ROLES           AGE   VERSION
-dso202-gitops-control-plane   NotReady   control-plane   9s    v1.36.1
+dso202-gitops-control-plane   NotReady   control-plane   4s    v1.36.1
 
 $ docker ps --filter name=dso202-gitops --format '{{.Names}}   {{.Ports}}'
-dso202-gitops-control-plane   0.0.0.0:30080->30080/tcp, 127.0.0.1:43555->6443/tcp
+dso202-gitops-control-plane   0.0.0.0:30080->30080/tcp, 127.0.0.1:35953->6443/tcp
 ```
 <!-- /AUTO:t1-cluster -->
 
@@ -239,6 +244,70 @@ deployment.apps/argocd-applicationset-controller serverside-applied
 deployment.apps/argocd-dex-server serverside-applied
 deployment.apps/argocd-notifications-controller serverside-applied
 deployment.apps/argocd-redis serverside-applied
+deployment.apps/argocd-server serverside-applied
+statefulset.apps/argocd-application-controller serverside-applied
+networkpolicy.networking.k8s.io/argocd-application-controller-network-policy serverside-applied
+networkpolicy.networking.k8s.io/argocd-applicationset-controller-network-policy serverside-applied
+networkpolicy.networking.k8s.io/argocd-dex-server-network-policy serverside-applied
+networkpolicy.networking.k8s.io/argocd-notifications-controller-network-policy serverside-applied
+networkpolicy.networking.k8s.io/argocd-redis-network-policy serverside-applied
+networkpolicy.networking.k8s.io/argocd-repo-server-network-policy serverside-applied
+networkpolicy.networking.k8s.io/argocd-server-network-policy serverside-applied
+The Deployment "argocd-repo-server" is invalid: spec.template.spec.containers[0].env[1].valueFrom: Invalid value: "": may not be specified when `value` is not empty
+
+# (first attempt failed on kubectl 1.34 / Kustomize 5.7: ARGOCD_GIT_REQUEST_TIMEOUT got both value and valueFrom. Fixed by moving it to argocd-cmd-params-cm reposerver.git.request.timeout, then re-applied:)
+
+$ kubectl apply -k bootstrap/argocd --server-side --force-conflicts
+namespace/argocd serverside-applied
+customresourcedefinition.apiextensions.k8s.io/applications.argoproj.io serverside-applied
+customresourcedefinition.apiextensions.k8s.io/applicationsets.argoproj.io serverside-applied
+customresourcedefinition.apiextensions.k8s.io/appprojects.argoproj.io serverside-applied
+serviceaccount/argocd-application-controller serverside-applied
+serviceaccount/argocd-applicationset-controller serverside-applied
+serviceaccount/argocd-dex-server serverside-applied
+serviceaccount/argocd-notifications-controller serverside-applied
+serviceaccount/argocd-redis serverside-applied
+serviceaccount/argocd-repo-server serverside-applied
+serviceaccount/argocd-server serverside-applied
+role.rbac.authorization.k8s.io/argocd-application-controller serverside-applied
+role.rbac.authorization.k8s.io/argocd-applicationset-controller serverside-applied
+role.rbac.authorization.k8s.io/argocd-dex-server serverside-applied
+role.rbac.authorization.k8s.io/argocd-notifications-controller serverside-applied
+role.rbac.authorization.k8s.io/argocd-redis serverside-applied
+role.rbac.authorization.k8s.io/argocd-server serverside-applied
+clusterrole.rbac.authorization.k8s.io/argocd-application-controller serverside-applied
+clusterrole.rbac.authorization.k8s.io/argocd-applicationset-controller serverside-applied
+clusterrole.rbac.authorization.k8s.io/argocd-server serverside-applied
+rolebinding.rbac.authorization.k8s.io/argocd-application-controller serverside-applied
+rolebinding.rbac.authorization.k8s.io/argocd-applicationset-controller serverside-applied
+rolebinding.rbac.authorization.k8s.io/argocd-dex-server serverside-applied
+rolebinding.rbac.authorization.k8s.io/argocd-notifications-controller serverside-applied
+rolebinding.rbac.authorization.k8s.io/argocd-redis serverside-applied
+rolebinding.rbac.authorization.k8s.io/argocd-server serverside-applied
+clusterrolebinding.rbac.authorization.k8s.io/argocd-application-controller serverside-applied
+clusterrolebinding.rbac.authorization.k8s.io/argocd-applicationset-controller serverside-applied
+clusterrolebinding.rbac.authorization.k8s.io/argocd-server serverside-applied
+configmap/argocd-cm serverside-applied
+configmap/argocd-cmd-params-cm serverside-applied
+configmap/argocd-gpg-keys-cm serverside-applied
+configmap/argocd-notifications-cm serverside-applied
+configmap/argocd-rbac-cm serverside-applied
+configmap/argocd-ssh-known-hosts-cm serverside-applied
+configmap/argocd-tls-certs-cm serverside-applied
+secret/argocd-notifications-secret serverside-applied
+secret/argocd-secret serverside-applied
+service/argocd-applicationset-controller serverside-applied
+service/argocd-dex-server serverside-applied
+service/argocd-metrics serverside-applied
+service/argocd-notifications-controller-metrics serverside-applied
+service/argocd-redis serverside-applied
+service/argocd-repo-server serverside-applied
+service/argocd-server serverside-applied
+service/argocd-server-metrics serverside-applied
+deployment.apps/argocd-applicationset-controller serverside-applied
+deployment.apps/argocd-dex-server serverside-applied
+deployment.apps/argocd-notifications-controller serverside-applied
+deployment.apps/argocd-redis serverside-applied
 deployment.apps/argocd-repo-server serverside-applied
 deployment.apps/argocd-server serverside-applied
 statefulset.apps/argocd-application-controller serverside-applied
@@ -250,7 +319,7 @@ networkpolicy.networking.k8s.io/argocd-redis-network-policy serverside-applied
 networkpolicy.networking.k8s.io/argocd-repo-server-network-policy serverside-applied
 networkpolicy.networking.k8s.io/argocd-server-network-policy serverside-applied
 
-$ kubectl wait --for=condition=Available deployment --all -n argocd --timeout=300s
+$ kubectl wait --for=condition=Available deployment --all -n argocd --timeout=600s
 deployment.apps/argocd-applicationset-controller condition met
 deployment.apps/argocd-dex-server condition met
 deployment.apps/argocd-notifications-controller condition met
@@ -258,7 +327,7 @@ deployment.apps/argocd-redis condition met
 deployment.apps/argocd-repo-server condition met
 deployment.apps/argocd-server condition met
 
-$ kubectl rollout status statefulset/argocd-application-controller -n argocd --timeout=300s
+$ kubectl rollout status statefulset/argocd-application-controller -n argocd --timeout=600s
 partitioned roll out complete: 1 new pods have been updated...
 ```
 <!-- /AUTO:t2-apply -->
@@ -268,19 +337,19 @@ partitioned roll out complete: 1 new pods have been updated...
 <!-- AUTO:t2-pods -->
 ```text
 $ kubectl get pods -n argocd
-NAME                                                READY   STATUS    RESTARTS   AGE
-argocd-application-controller-0                     1/1     Running   0          32m
-argocd-applicationset-controller-58bb5c7479-bhlrt   1/1     Running   0          32m
-argocd-dex-server-dd6b85d9c-n4ltx                   1/1     Running   0          3m56s
-argocd-notifications-controller-6b85c65458-sk7w7    1/1     Running   0          32m
-argocd-redis-869b85489d-lk4bq                       1/1     Running   0          3m57s
-argocd-repo-server-5bf66565cd-cvbmp                 1/1     Running   0          3m54s
-argocd-server-7474bb8f76-984mf                      1/1     Running   0          32m
+NAME                                                READY   STATUS    RESTARTS        AGE
+argocd-application-controller-0                     1/1     Running   0               13m
+argocd-applicationset-controller-58bb5c7479-jn9vp   1/1     Running   0               13m
+argocd-dex-server-dd6b85d9c-w6mdz                   1/1     Running   1 (9m38s ago)   13m
+argocd-notifications-controller-6b85c65458-nztmg    1/1     Running   0               13m
+argocd-redis-869b85489d-zqf8f                       1/1     Running   0               13m
+argocd-repo-server-687846546d-lkpvr                 1/1     Running   0               10m
+argocd-server-7474bb8f76-ppw8z                      1/1     Running   0               13m
 
 $ kubectl get crd | grep argoproj.io
-applications.argoproj.io      2026-12-04T10:14:24Z
-applicationsets.argoproj.io   2026-12-04T10:14:25Z
-appprojects.argoproj.io       2026-12-04T10:14:26Z
+applications.argoproj.io      2026-12-05T15:49:39Z
+applicationsets.argoproj.io   2026-12-05T15:49:40Z
+appprojects.argoproj.io       2026-12-05T15:49:40Z
 ```
 <!-- /AUTO:t2-pods -->
 
@@ -293,11 +362,16 @@ $ kubectl get configmap argocd-cm -n argocd -o yaml | grep -E 'timeout.reconcili
   timeout.reconciliation: 60s
   timeout.reconciliation.jitter: 10s
 
+$ kubectl get configmap argocd-cmd-params-cm -n argocd -o yaml | grep -E 'repo.server.timeout|git.request.timeout'
+  controller.repo.server.timeout.seconds: "900"
+  reposerver.git.request.timeout: 15m
+
 $ argocd version
-argocd: v3.5.6+c2b1e30
-  BuildDate: 2026-10-20T19:01:52Z
+argocd: v3.5.6
+  BuildDate: 2026-10-20T18:33:20Z
   GitCommit: c2b1e3017e2cec86b122172e861dcd026453ae44
   GitTreeState: clean
+  GitTag: v3.5.6
   GoVersion: go1.26.10
   Compiler: gc
   Platform: linux/amd64
@@ -351,14 +425,35 @@ $ grep -A1 -E '^\s+- group:' argocd/projects/dso202.yaml | grep 'kind:'
 
 <!-- AUTO:t3-apply -->
 ```text
+$ kubectl apply -f bootstrap/root
+appproject.argoproj.io/platform created
+Warning: metadata.finalizers: "resources-finalizer.argocd.argoproj.io": prefer a domain-qualified finalizer name including a path (/) to avoid accidental conflicts with other finalizer writers
+application.argoproj.io/root created
+
+$ wait-apps.sh --except root,platform-dev,platform-staging,tasktracker-dev,tasktracker-staging 1500
+watching Applications in argocd (start 22:03:29, timeout 1500s)
++00:00  root                   /
++00:23  root                   OutOfSync/Healthy
++00:25  root                   OutOfSync/Progressing
++00:25  sealed-secrets         /
++00:27  root                   OutOfSync/Healthy
++00:27  sealed-secrets         OutOfSync/Missing
++00:29  root                   OutOfSync/Progressing
++00:29  sealed-secrets         Synced/Progressing
++01:08  sealed-secrets         Synced/Healthy
+all Applications Synced/Healthy after 1m8s
+
 $ kubectl get appproject,application -n argocd
 NAME                              AGE
-appproject.argoproj.io/default    60m
-appproject.argoproj.io/dso202     67s
-appproject.argoproj.io/platform   23m
+appproject.argoproj.io/default    11m
+appproject.argoproj.io/dso202     53s
+appproject.argoproj.io/platform   76s
 
-NAME                           SYNC STATUS   HEALTH STATUS
-application.argoproj.io/root   Synced        Healthy
+NAME                                       SYNC STATUS   HEALTH STATUS
+application.argoproj.io/platform-dev       Synced        Degraded
+application.argoproj.io/platform-staging   Synced        Degraded
+application.argoproj.io/root               OutOfSync     Degraded
+application.argoproj.io/sealed-secrets     Synced        Healthy
 
 $ argocd app get root
 Name:               argocd/root
@@ -372,11 +467,16 @@ Source:
   Path:             assignment-4/argocd
 SyncWindow:         Sync Allowed
 Sync Policy:        Automated (Prune)
-Sync Status:        Synced to main (5fcea71)
-Health Status:      Healthy
+Sync Status:        OutOfSync from main (d2d164e)
+Health Status:      Degraded
 
-GROUP        KIND        NAMESPACE  NAME    STATUS  HEALTH  HOOK  MESSAGE
-argoproj.io  AppProject  argocd     dso202  Synced                appproject.argoproj.io/dso202 created
+GROUP        KIND         NAMESPACE  NAME                 STATUS     HEALTH    HOOK  MESSAGE
+argoproj.io  AppProject   argocd     dso202               Synced                     appproject.argoproj.io/dso202 created
+argoproj.io  Application  argocd     sealed-secrets       Synced     Healthy         application.argoproj.io/sealed-secrets created
+argoproj.io  Application  argocd     platform-staging     Synced     Degraded        application.argoproj.io/platform-staging created
+argoproj.io  Application  argocd     platform-dev         Synced     Degraded        application.argoproj.io/platform-dev created
+argoproj.io  Application  argocd     tasktracker-dev      OutOfSync  Missing         
+argoproj.io  Application  argocd     tasktracker-staging  OutOfSync  Missing         
 
 $ argocd proj get dso202
 Name:                        dso202
@@ -411,17 +511,19 @@ Answer Q1: README section 9.
 <!-- AUTO:t4-controller -->
 ```text
 $ kubectl get applications -n argocd
-NAME             SYNC STATUS   HEALTH STATUS
-root             Synced        Healthy
-sealed-secrets   Synced        Healthy
+NAME               SYNC STATUS   HEALTH STATUS
+platform-dev       Synced        Degraded
+platform-staging   Synced        Degraded
+root               OutOfSync     Degraded
+sealed-secrets     Synced        Healthy
 
 $ kubectl get pods -n sealed-secrets
 NAME                                        READY   STATUS    RESTARTS   AGE
-sealed-secrets-controller-8b5ffdf69-vdnfz   1/1     Running   0          14m
+sealed-secrets-controller-8b5ffdf69-5lp4x   1/1     Running   0          48s
 
 $ kubectl get crd sealedsecrets.bitnami.com
 NAME                        CREATED AT
-sealedsecrets.bitnami.com   2026-12-04T11:22:21Z
+sealedsecrets.bitnami.com   2026-12-05T16:03:56Z
 ```
 <!-- /AUTO:t4-controller -->
 
@@ -429,15 +531,31 @@ sealedsecrets.bitnami.com   2026-12-04T11:22:21Z
 
 <!-- AUTO:t4-backup -->
 ```text
-$ mkdir -p ~/dso202-keys
+# New cluster on a borrowed laptop: the old sealing key is not here, so the old SealedSecrets cannot be decrypted:
 
-$ kubectl get secret -n sealed-secrets -l sealedsecrets.bitnami.com/sealed-secrets-key -o yaml > ~/dso202-keys/sealing-key.backup.yaml
+$ kubectl get sealedsecret -n dso202-dev -o jsonpath='{.items[0].status.conditions[0].message}{"\n"}'
+no key could decrypt secret (POSTGRES_PASSWORD, POSTGRES_USER, DB_PASSWORD, DB_USER)
 
-$ chmod 600 ~/dso202-keys/sealing-key.backup.yaml
+$ mkdir -p ../../dso202-keys
 
-$ ls -l ~/dso202-keys/
-total 8
--rw------- 1 pema pema 7087 Dec  4 17:37 sealing-key.backup.yaml
+$ chmod 700 ../../dso202-keys
+
+$ kubectl get secret -n sealed-secrets -l sealedsecrets.bitnami.com/sealed-secrets-key -o yaml > ../../dso202-keys/sealing-key.backup.yaml
+
+$ chmod 600 ../../dso202-keys/sealing-key.backup.yaml
+
+$ ls -la ../../dso202-keys/
+total 16
+drwx------ 2 pema pema 4096 Dec  5 22:04 .
+drwxr-xr-x 4 pema pema 4096 Dec  5 22:04 ..
+-rw------- 1 pema pema 7095 Dec  5 22:04 sealing-key.backup.yaml
+
+$ grep -c 'tls.key' ../../dso202-keys/sealing-key.backup.yaml
+1
+
+$ git -C .. check-ignore -q ../dso202-keys 2>/dev/null; realpath ../../dso202-keys; git rev-parse --show-toplevel
+/home/pema/Desktop/dso202-keys
+/home/pema/Desktop/DSO202_Assignments
 ```
 <!-- /AUTO:t4-backup -->
 
@@ -447,23 +565,29 @@ Both files were made with `kubectl create secret generic tasktracker-credentials
 
 <!-- AUTO:t4-sealed -->
 ```text
+# Re-sealed on 2026-12-05 against the new controller key (strict scope, the default).
+
+$ kubectl create secret generic tasktracker-credentials --namespace dso202-dev --from-env-file=secrets-plain/dev.env --dry-run=client -o yaml | kubeseal --controller-namespace sealed-secrets --controller-name sealed-secrets-controller --scope strict --format yaml > platform/dev/tasktracker-credentials.sealed.yaml
+
+$ kubectl create secret generic tasktracker-credentials --namespace dso202-staging --from-env-file=secrets-plain/staging.env --dry-run=client -o yaml | kubeseal --controller-namespace sealed-secrets --controller-name sealed-secrets-controller --scope strict --format yaml > platform/staging/tasktracker-credentials.sealed.yaml
+
 $ grep -E '^(kind|  name|  namespace)|^    (DB_|POSTGRES_)' platform/dev/tasktracker-credentials.sealed.yaml | cut -c1-48
 kind: SealedSecret
   name: tasktracker-credentials
   namespace: dso202-dev
-    DB_PASSWORD: AgAEQrc5LIoY9OTWDCYVrZ2R43uMbHv
-    DB_USER: AgANmWfYbGbcYYRAoWDCCZC4ER4wUqZPI+5
-    POSTGRES_PASSWORD: AgBtMBWA7pLuByNn5xNPaU2UA
-    POSTGRES_USER: AgAzEW3s3iEOgcKcFbOuUTFog2dhP
+    DB_PASSWORD: AgChwcBq2mGaLD7UOBqXuKd8F+DGR5B
+    DB_USER: AgAJIdmDkytCxSDCgrEaK/45Vk02gcshW4y
+    POSTGRES_PASSWORD: AgCyfGQ5PhTqf6o2lH1vY+KqU
+    POSTGRES_USER: AgDpzZWorxJfAbMxgPPcG9Ixc/64J
 
 $ grep -E '^(kind|  name|  namespace)|^    (DB_|POSTGRES_)' platform/staging/tasktracker-credentials.sealed.yaml | cut -c1-48
 kind: SealedSecret
   name: tasktracker-credentials
   namespace: dso202-staging
-    DB_PASSWORD: AgBddqXcXk9oZyPto8skOz4clhVQ1S+
-    DB_USER: AgA7AuWIiqE6LLR/r7G7viZg1A8saG1yKJr
-    POSTGRES_PASSWORD: AgBRSbuK4bj+VygcnGIiSCv2f
-    POSTGRES_USER: AgAmJ7d87tKS1Pt2V+M71hFrA1EXB
+    DB_PASSWORD: AgBxSGDPufHbmqbTvvyTxLOLiR3rHVB
+    DB_USER: AgB1zfJQvIG4xy190eegEa9HTK5FMH/+S3l
+    POSTGRES_PASSWORD: AgAkVnQfr0AzW0k2iJ+wZ4wJC
+    POSTGRES_USER: AgAvq6WZxul+op0z62NWDGdvli1kG
 ```
 <!-- /AUTO:t4-sealed -->
 
@@ -552,18 +676,36 @@ Every distinct credential value (the dev user, dev password, staging user, stagi
 <!-- AUTO:t4-history -->
 ```text
 $ histcheck.sh
-value for dev DB_USER/POSTGRES_USER (hidden): git log --all -S'<dev DB_USER/POSTGRES_USER>'        -> commits found: 0
-git log --all -S'<dev DB_USER/POSTGRES_USER, base64>' -> commits found: 0
-value for dev DB_PASSWORD/POSTGRES_PASSWORD (hidden): git log --all -S'<dev DB_PASSWORD/POSTGRES_PASSWORD>'        -> commits found: 0
-git log --all -S'<dev DB_PASSWORD/POSTGRES_PASSWORD, base64>' -> commits found: 0
-value for staging DB_USER/POSTGRES_USER (hidden): git log --all -S'<staging DB_USER/POSTGRES_USER>'        -> commits found: 0
-git log --all -S'<staging DB_USER/POSTGRES_USER, base64>' -> commits found: 0
-value for staging DB_PASSWORD/POSTGRES_PASSWORD (hidden): git log --all -S'<staging DB_PASSWORD/POSTGRES_PASSWORD>'        -> commits found: 0
-git log --all -S'<staging DB_PASSWORD/POSTGRES_PASSWORD, base64>' -> commits found: 0
+dev DB_USER/POSTGRES_USER                git log --all -S<value>  -> commits: 0
+dev DB_USER/POSTGRES_USER                git log --all -S<base64> -> commits: 0
+dev DB_USER/POSTGRES_USER                tracked files + diff     -> matches: 0
+dev DB_PASSWORD/POSTGRES_PASSWORD        git log --all -S<value>  -> commits: 0
+dev DB_PASSWORD/POSTGRES_PASSWORD        git log --all -S<base64> -> commits: 0
+dev DB_PASSWORD/POSTGRES_PASSWORD        tracked files + diff     -> matches: 0
+staging DB_USER/POSTGRES_USER            git log --all -S<value>  -> commits: 0
+staging DB_USER/POSTGRES_USER            git log --all -S<base64> -> commits: 0
+staging DB_USER/POSTGRES_USER            tracked files + diff     -> matches: 0
+staging DB_PASSWORD/POSTGRES_PASSWORD    git log --all -S<value>  -> commits: 0
+staging DB_PASSWORD/POSTGRES_PASSWORD    git log --all -S<base64> -> commits: 0
+staging DB_PASSWORD/POSTGRES_PASSWORD    tracked files + diff     -> matches: 0
 
-$ git status --short --ignored assignment-4
- M assignment-4/docs/evidence.md
-!! assignment-4/secrets-plain/
+$ git status --short --ignored .
+ M bootstrap/argocd/argocd-cmd-params-cm-patch.yaml
+ M bootstrap/argocd/argocd-rbac-cm-patch.yaml
+ M bootstrap/argocd/argocd-repo-server-patch.yaml
+ M bootstrap/argocd/kustomization.yaml
+ M docs/evidence.md
+ M platform/dev/tasktracker-credentials.sealed.yaml
+ M platform/staging/tasktracker-credentials.sealed.yaml
+?? drafts/
+!! experiment-borrowed-laptop.log
+!! secrets-plain/
+
+$ kubeseal --controller-namespace sealed-secrets --controller-name sealed-secrets-controller --validate < platform/dev/tasktracker-credentials.sealed.yaml && echo 'dev: valid'
+dev: valid
+
+$ kubeseal --controller-namespace sealed-secrets --controller-name sealed-secrets-controller --validate < platform/staging/tasktracker-credentials.sealed.yaml && echo 'staging: valid'
+staging: valid
 ```
 <!-- /AUTO:t4-history -->
 
@@ -613,23 +755,8 @@ environments/staging/values.yaml
 Applications and Pods sorted by the time they were created and became Ready:
 
 <!-- AUTO:t5-waves -->
-```text
-$ wait-apps.sh --except tasktracker-staging 900
-watching Applications in argocd (start 17:56:19, timeout 900s)
-+00:00  platform-dev           Synced/Healthy
-+00:00  platform-staging       Synced/Healthy
-+00:00  root                   OutOfSync/Healthy
-+00:00  sealed-secrets         Synced/Healthy
-+00:10  root                   Synced/Healthy
-+00:10  tasktracker-dev        OutOfSync/Healthy
-+00:10  tasktracker-staging    OutOfSync/Missing
-+00:16  root                   Synced/Progressing
-+00:16  tasktracker-dev        OutOfSync/Progressing
-timeout after 900s
-
-$ kubectl get pods -n dso202-dev --sort-by=.metadata.creationTimestamp -o custom-columns='POD:.metadata.name,CREATED:.metadata.creationTimestamp,READY_AT:.status.conditions[?(@.type=="Ready")].lastTransitionTime,PHASE:.status.phase'
-POD   CREATED   READY_AT   PHASE
-```
+_(filled in by ev)_
+<!-- /AUTO:t5-waves -->
 
 ### 5.3 Smoke test and dev status
 
