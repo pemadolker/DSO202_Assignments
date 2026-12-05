@@ -631,4 +631,160 @@ $ kubectl get pods -n dso202-dev --sort-by=.metadata.creationTimestamp -o custom
 POD   CREATED   READY_AT   PHASE
 ```
 
-A separate values source is useful when the chart and the configuration change at different speeds or are owned by different people. For example, a platform team can pin the chart to a reviewed tag while each environment's values follow their own branch, so a values change (a new image tag) does not pull in untested template changes, and a chart upgrade can be rolled out to one environment at a time by moving only that source's revision.
+### 5.3 Smoke test and dev status
+
+<!-- AUTO:t5-smoke -->
+_(filled in by ev)_
+<!-- /AUTO:t5-smoke -->
+
+### 5.4 CRUD cycle in dev
+
+In the browser at `http://localhost:30080` (screenshot below), and through the backend API on the port-forward the dev frontend uses (`localhost:8090`):
+
+<!-- AUTO:t5-crud -->
+_(filled in by ev)_
+<!-- /AUTO:t5-crud -->
+
+### 5.5 Staging, before and after the first sync (with the root Application)
+
+<!-- AUTO:t5-staging -->
+_(filled in by ev)_
+<!-- /AUTO:t5-staging -->
+
+### 5.6 All Applications
+
+<!-- AUTO:t5-apps -->
+_(filled in by ev)_
+<!-- /AUTO:t5-apps -->
+
+### 5.7 Screenshots
+
+![tasktracker-dev resource tree](img/task5-dev-tree.png)
+
+![dev frontend at localhost:30080 after the CRUD cycle](img/task5-dev-frontend.png)
+
+![staging frontend at localhost:8081](img/task5-staging-frontend.png)
+
+Answer Q3: README section 9.
+
+---
+
+## Task 6: Access control for Argo CD users
+
+### 6.1 Accounts
+
+<!-- AUTO:t6-accounts -->
+_(filled in by ev)_
+<!-- /AUTO:t6-accounts -->
+
+### 6.2 reviewer before the logs rule
+
+<!-- AUTO:t6-before -->
+_(filled in by ev)_
+<!-- /AUTO:t6-before -->
+
+### 6.3 Logs rule added by a commit
+
+The rule `p, reviewer, logs, get, dso202/*, allow` is in `bootstrap/argocd/argocd-rbac-cm-patch.yaml`. That ConfigMap is part of the bootstrap layer, which no Application manages, so the commit alone changes nothing. The change reaches the cluster only when `kubectl apply -k bootstrap/argocd --server-side --force-conflicts` is run by hand.
+
+<!-- AUTO:t6-logs -->
+_(filled in by ev)_
+<!-- /AUTO:t6-logs -->
+
+### 6.4 Screenshot
+
+![reviewer session showing Pod logs](img/task6-reviewer-logs.png)
+
+Answer Q4: README section 9.
+
+---
+
+## Task 8: Drift, pruning and project guardrails
+
+Each drill: prediction written before running anything, the commands and output, then one sentence on whether the prediction held and why.
+
+### Drill 1: drift in dev is reverted
+
+**Prediction.** `kubectl scale` sets the backend Deployment to 3 replicas, and two extra Pods start. Argo CD sees that the live `spec.replicas` (3) differs from Git (1). `tasktracker-dev` has `selfHeal: true`, so within a few seconds it re-applies the Deployment from Git. The watch shows 3 and then 1, the two extra Pods terminate, and the Application goes OutOfSync and then back to Synced. The quota is not a problem: 3 backend Pods fit inside `pods: "8"` and `requests.cpu: 500m`.
+
+<!-- AUTO:d1 -->
+_(filled in by ev)_
+<!-- /AUTO:d1 -->
+
+### Drill 2: drift in staging is reported, not reverted
+
+**Prediction.** `tasktracker-staging` has no `automated` block, so Argo CD only reports the change. The Application shows OutOfSync and stays Healthy, because three running replicas are healthy. The backend keeps 3 replicas for as long as I wait, and `argocd app diff` shows `replicas: 1` in Git against `3` in the cluster. A manual `argocd app sync tasktracker-staging` brings it back to 1. The sync uses the tag `v1.0.0`, so it changes nothing else.
+
+<!-- AUTO:d2 -->
+_(filled in by ev)_
+<!-- /AUTO:d2 -->
+
+### Drill 3: removing a file prunes the object
+
+**Prediction.** After `platform/dev/prune-drill.yaml` is pushed to `main`, `platform-dev` picks it up at the next poll (60 s plus up to 10 s jitter). It creates the `prune-drill` ConfigMap in `dso202-dev`. After `git rm` and a push, the next poll finds the ConfigMap in the cluster but not in Git, and `prune: true` deletes it. The namespace itself would not be pruned if `platform/dev/namespace.yaml` were removed, because it carries `argocd.argoproj.io/sync-options: Prune=false`. Argo CD would mark it as needing pruning but skip it. Deleting the namespace would delete everything in it, so that should need a deliberate manual step.
+
+<!-- AUTO:d3 -->
+_(filled in by ev)_
+<!-- /AUTO:d3 -->
+
+### Drill 4: the project rejects a kind it does not permit
+
+**Prediction.** `charts/tasktracker/templates/drill-quota.yaml` adds a `ResourceQuota` to the chart. `ResourceQuota` is not in the `dso202` project's `namespaceResourceWhitelist`, so `tasktracker-dev` cannot sync the new commit. I expect a sync error saying the resource kind is not permitted in project `dso202`; the exact text is recorded below. The workloads already running keep running. Staging is not affected, for two reasons: it reads the chart at tag `v1.0.0`, which does not contain the file, and it never syncs on its own. `git revert` of the commit removes the file, and dev returns to Synced.
+
+<!-- AUTO:d4 -->
+_(filled in by ev)_
+<!-- /AUTO:d4 -->
+
+---
+
+## Task 9: Rebuild from Git
+
+### 9.1 Before
+
+<!-- AUTO:t9-before -->
+_(filled in by ev)_
+<!-- /AUTO:t9-before -->
+
+### 9.2 Delete and recreate the cluster
+
+<!-- AUTO:t9-cluster -->
+_(filled in by ev)_
+<!-- /AUTO:t9-cluster -->
+
+### 9.3 Restore the sealing key first
+
+<!-- AUTO:t9-key -->
+_(filled in by ev)_
+<!-- /AUTO:t9-key -->
+
+### 9.4 Bootstrap (nothing else applied by hand)
+
+<!-- AUTO:t9-bootstrap -->
+_(filled in by ev)_
+<!-- /AUTO:t9-bootstrap -->
+
+### 9.5 Applications coming up in wave order
+
+<!-- AUTO:t9-waves -->
+_(filled in by ev)_
+<!-- /AUTO:t9-waves -->
+
+### 9.6 Sign in and sync staging
+
+<!-- AUTO:t9-staging -->
+_(filled in by ev)_
+<!-- /AUTO:t9-staging -->
+
+### 9.7 Both environments work
+
+<!-- AUTO:t9-verify -->
+_(filled in by ev)_
+<!-- /AUTO:t9-verify -->
+
+### 9.8 Fresh key backup from the rebuilt cluster
+
+<!-- AUTO:t9-backup -->
+_(filled in by ev)_
+<!-- /AUTO:t9-backup -->
+
+Answer Q6: README section 9.
