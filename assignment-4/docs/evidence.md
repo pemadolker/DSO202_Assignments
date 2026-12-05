@@ -1255,8 +1255,6 @@ $ argocd app logs sealed-secrets --kind Deployment --group apps --name sealed-se
 
 ![reviewer session showing Pod logs](img/task6-reviewer-logs.png)
 
-![the same browser session signed in as reviewer](img/task6-reviewer-userinfo.png)
-
 Answer Q4: README section 9.
 
 ---
