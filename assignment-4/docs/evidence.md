@@ -402,6 +402,8 @@ argocd-server: v3.5.6
 
 The chart renders (1.4, plus the smoke-test Job added in Task 5): ConfigMap, Deployment, Job, Service, ServiceAccount, StatefulSet. The `namespaceResourceWhitelist` in `argocd/projects/dso202.yaml` lists exactly these six kinds, the same six as Listing 8, so nothing was added or removed. ServiceAccount is needed because the backend runs under its own ServiceAccount, as in A2. No PersistentVolumeClaim is needed, because the database PVC comes from the StatefulSet's `volumeClaimTemplates` and is created by the StatefulSet controller, not by Argo CD.
 
+**Changed in Task 6:** `ReplicaSet` and `Pod` were added later. The chart does not render them, but Argo CD v3.5.6 drops child resources of kinds the project does not permit from the resource tree. Without them, neither the UI nor `argocd app logs` could find a Pod (see 6.3).
+
 <!-- AUTO:t3-whitelist -->
 ```text
 $ helm template tasktracker charts/tasktracker -f environments/dev/values.yaml | grep '^kind:' | sort -u
@@ -1125,12 +1127,135 @@ $ argocd proj get platform --argocd-context reviewer
 The rule `p, reviewer, logs, get, dso202/*, allow` is in `bootstrap/argocd/argocd-rbac-cm-patch.yaml`. That ConfigMap is part of the bootstrap layer, which no Application manages, so the commit alone changes nothing. The change reaches the cluster only when `kubectl apply -k bootstrap/argocd --server-side --force-conflicts` is run by hand.
 
 <!-- AUTO:t6-logs -->
-_(filled in by ev)_
+```text
+$ git log --oneline -2 -- bootstrap/argocd/argocd-rbac-cm-patch.yaml
+f75ed71 A4 Task 6: grant reviewer read access to logs in dso202
+d568629 A4 Task 6: hold back the reviewer logs rule until step 4
+
+$ git show f75ed71 -- bootstrap/argocd/argocd-rbac-cm-patch.yaml | grep -E '^(\+|-) '
+-    # p, reviewer, logs, get, dso202/*, allow
++    p, reviewer, logs, get, dso202/*, allow
+
+$ git branch -r --contains f75ed71
+  origin/HEAD -> origin/main
+  origin/main
+
+# Pushed to main, but no Application watches bootstrap/, so the live policy still has the line commented out:
+
+$ kubectl get configmap argocd-rbac-cm -n argocd -o jsonpath='{.data.policy\.csv}' | grep 'reviewer, logs'
+# p, reviewer, logs, get, dso202/*, allow
+
+$ argocd account can-i get logs 'dso202/*' --argocd-context reviewer
+no
+
+# Re-apply the bootstrap layer by hand:
+
+$ kubectl apply -k bootstrap/argocd --server-side --force-conflicts | grep -E 'configmap/argocd-rbac-cm|unchanged' ; echo '(other objects: serverside-applied, unchanged)'
+configmap/argocd-rbac-cm serverside-applied
+(other objects: serverside-applied, unchanged)
+
+$ kubectl get configmap argocd-rbac-cm -n argocd -o jsonpath='{.data.policy\.csv}' | grep -v '^ *#' | grep -v '^$'
+p, reviewer, applications, get, dso202/*, allow
+p, reviewer, projects, get, dso202, allow
+p, reviewer, logs, get, dso202/*, allow
+
+$ argocd account can-i get logs 'dso202/*' --argocd-context reviewer
+yes
+
+$ argocd account can-i get logs 'platform/*' --argocd-context reviewer
+no
+
+$ argocd account can-i sync applications 'dso202/*' --argocd-context reviewer
+no
+
+$ argocd app logs tasktracker-dev --kind Deployment --name tasktracker-backend --tail 3 --argocd-context reviewer
+
+# Permission is now granted, but the call above returned nothing (exit 0), and the same call as admin is also empty. The log API finds Pods through the app's resource tree, and that tree has no ReplicaSets or Pods for the dso202 apps:
+
+$ curl -sk https://localhost:8080/api/v1/applications/<app>/resource-tree -H 'Authorization: Bearer <admin token>' | jq '[.nodes[].kind] | unique'
+tasktracker-dev  ['ConfigMap', 'Deployment', 'Job', 'Service', 'ServiceAccount', 'StatefulSet']
+sealed-secrets   ['ClusterRole', 'ClusterRoleBinding', 'CustomResourceDefinition', 'Deployment', 'Pod', 'ReplicaSet', 'Role', 'RoleBinding', 'Service', 'ServiceAccount']
+
+$ curl -s https://raw.githubusercontent.com/argoproj/argo-cd/v3.5.6/controller/appcontroller.go | sed -n '628,638p'
+	err = ctrl.stateCache.IterateHierarchyV2(destCluster, managedResourcesKeys, func(child appv1.ResourceNode, _ string) bool {
+		permitted, _ := proj.IsResourcePermitted(schema.GroupKind{Group: child.Group, Kind: child.Kind}, child.Name, child.Namespace, destCluster, func(project string) ([]*appv1.Cluster, error) {
+			clusters, err := ctrl.db.GetProjectClusters(context.TODO(), project)
+			if err != nil {
+				return nil, fmt.Errorf("failed to get project clusters: %w", err)
+			}
+			return clusters, nil
+		})
+		if !permitted {
+			return false
+		}
+
+# sealed-secrets (project platform, all kinds allowed) shows Pod and ReplicaSet; tasktracker-dev (project dso202) does not. The controller drops child nodes whose kind the project does not permit. Fix: apps/ReplicaSet and core Pod added to the dso202 namespaceResourceWhitelist (argocd/projects/dso202.yaml), committed and pushed; root syncs it.
+
+$ git log --oneline -1 -- argocd/projects/dso202.yaml
+581b3d4 A4 Task 6: permit ReplicaSet and Pod in the dso202 project so Pod logs show
+
+$ kubectl get appproject dso202 -n argocd -o jsonpath='{range .spec.namespaceResourceWhitelist[*]}{.group}/{.kind}{"\n"}{end}'
+apps/Deployment
+apps/StatefulSet
+/Service
+/ConfigMap
+/ServiceAccount
+batch/Job
+apps/ReplicaSet
+/Pod
+
+$ argocd app get tasktracker-dev --argocd-context reviewer --output tree | head -20
+Name:               argocd/tasktracker-dev
+Project:            dso202
+Server:             https://kubernetes.default.svc
+Namespace:          dso202-dev
+URL:                https://localhost:8080/applications/tasktracker-dev
+Source:
+- Repo:             https://github.com/pemadolker/DSO202_Assignments.git
+  Target:           main
+  Path:             assignment-4/charts/tasktracker
+  Helm Values:      ../../environments/dev/values.yaml
+SyncWindow:         Sync Allowed
+Sync Policy:        Automated (Prune)
+Sync Status:        Synced to main (581b3d4)
+Health Status:      Healthy
+
+KIND/NAME                                      STATUS     HEALTH   MESSAGE
+Job/tasktracker-smoke-test                     Succeeded  Synced   Reached expected number of succeeded pods
+└─Pod/tasktracker-smoke-test-9ql79                        Healthy  
+ConfigMap/tasktracker-config                   Synced              configmap/tasktracker-config created
+Service/tasktracker-db                         Synced     Healthy  service/tasktracker-db created
+
+$ argocd app get tasktracker-dev --argocd-context reviewer --output tree | grep -E 'ReplicaSet|Pod/'
+└─Pod/tasktracker-db-0                                    Healthy  
+└─Pod/tasktracker-smoke-test-9ql79                        Healthy  
+└─ReplicaSet/tasktracker-backend-749d5496dd               Healthy  
+  └─Pod/tasktracker-backend-749d5496dd-2xwdw              Healthy  
+└─ReplicaSet/tasktracker-frontend-86ccbfdd8c              Healthy  
+  └─Pod/tasktracker-frontend-86ccbfdd8c-kb6gh             Healthy  
+
+$ argocd app logs tasktracker-dev --group apps --kind Deployment --name tasktracker-backend --tail 3 --argocd-context reviewer
+[db] connected
+[server] listening on :8080
+
+$ argocd app logs tasktracker-dev --kind Pod --name tasktracker-db-0 --tail 2 --argocd-context reviewer | cut -c1-90
+2026-12-05 17:09:14.527 UTC [65] LOG:  checkpoint starting: time
+2026-12-05 17:09:14.859 UTC [65] LOG:  checkpoint complete: wrote 4 buffers (0.0%); 0 WAL 
+
+$ argocd app logs tasktracker-staging --group apps --kind Deployment --name tasktracker-backend --tail 2 --argocd-context reviewer
+[db] connected
+[server] listening on :8080
+
+$ argocd app logs sealed-secrets --kind Deployment --group apps --name sealed-secrets-controller --tail 2 --argocd-context reviewer
+{"level":"fatal","msg":"stream read failed: rpc error: code = PermissionDenied desc = permission denied","time":"2026-12-06T02:27:33+06:00"}
+```
 <!-- /AUTO:t6-logs -->
 
 ### 6.4 Screenshot
 
 ![reviewer session showing Pod logs](img/task6-reviewer-logs.png)
+
+![the same browser session signed in as reviewer](img/task6-reviewer-userinfo.png)
 
 Answer Q4: README section 9.
 
@@ -1145,32 +1270,262 @@ Each drill: prediction written before running anything, the commands and output,
 **Prediction.** `kubectl scale` sets the backend Deployment to 3 replicas, and two extra Pods start. Argo CD sees that the live `spec.replicas` (3) differs from Git (1). `tasktracker-dev` has `selfHeal: true`, so within a few seconds it re-applies the Deployment from Git. The watch shows 3 and then 1, the two extra Pods terminate, and the Application goes OutOfSync and then back to Synced. The quota is not a problem: 3 backend Pods fit inside `pods: "8"` and `requests.cpu: 500m`.
 
 <!-- AUTO:d1 -->
-_(filled in by ev)_
+```text
+$ kubectl get deploy tasktracker-backend -n dso202-dev; argocd app get tasktracker-dev --argocd-context localhost:8080 | grep -E '^(Sync|Health) Status'
+NAME                  READY   UP-TO-DATE   AVAILABLE   AGE
+tasktracker-backend   1/1     1            1           4h18m
+Sync Status:        Synced to main (581b3d4)
+Health Status:      Healthy
+
+$ date +%H:%M:%S; kubectl scale deployment tasktracker-backend -n dso202-dev --replicas=3
+02:42:54
+deployment.apps/tasktracker-backend scaled
+
+$ watch-drill.sh dso202-dev tasktracker-backend tasktracker-dev 90      # started before the scale (1 s poll)
+watching deploy/tasktracker-backend in dso202-dev and app tasktracker-dev for 90s
+02:42:50  replicas(spec/ready)=1/1  pods=1  tasktracker-dev=Synced/Healthy
+02:42:55  replicas(spec/ready)=1/1  pods=3  tasktracker-dev=Synced/Healthy
+02:43:26  replicas(spec/ready)=1/1  pods=1  tasktracker-dev=Synced/Healthy
+watch ended
+
+$ kubectl get deploy tasktracker-backend -n dso202-dev -w | ts      # started before the scale
+02:42:50  NAME                  READY   UP-TO-DATE   AVAILABLE   AGE
+02:42:50  tasktracker-backend   1/1     1            1           4h18m
+02:42:54  tasktracker-backend   1/3     1            1           4h18m
+02:42:54  tasktracker-backend   1/3     1            1           4h18m
+02:42:54  tasktracker-backend   1/3     1            1           4h18m
+02:42:54  tasktracker-backend   1/3     3            1           4h18m
+02:42:54  tasktracker-backend   1/1     3            1           4h18m
+02:42:54  tasktracker-backend   1/1     3            1           4h18m
+02:42:54  tasktracker-backend   1/1     3            1           4h18m
+02:42:54  tasktracker-backend   1/1     1            1           4h18m
+02:43:25  tasktracker-backend   1/1     1            1           4h19m
+02:43:25  tasktracker-backend   1/1     1            1           4h19m
+
+$ kubectl logs -n argocd argocd-application-controller-0 --since=10m | grep tasktracker-dev | grep -E 'auto-sync|self-heal|Initiated automated|Partial sync|Sync operation' | grep -o '"msg":"[^"]*"\|"time":"[^"]*"' | paste - - | head -8
+"msg":"Skipping auto-sync: application status is Synced"	"time":"2026-12-05T20:35:14Z"
+"msg":"Skipping auto-sync: application status is Synced"	"time":"2026-12-05T20:37:16Z"
+"msg":"Skipping auto-sync: application status is Synced"	"time":"2026-12-05T20:39:08Z"
+"msg":"Skipping auto-sync: application status is Synced"	"time":"2026-12-05T20:40:15Z"
+"msg":"Skipping auto-sync: application status is Synced"	"time":"2026-12-05T20:41:18Z"
+"msg":"Skipping auto-sync: application status is Synced"	"time":"2026-12-05T20:42:18Z"
+"msg":"Initiated automated sync to '581b3d4e03a9e568d17ad746350272e4aba1f5cb'"	"time":"2026-12-05T20:42:54Z"
+"msg":"Initiated automated sync to '581b3d4e03a9e568d17ad746350272e4aba1f5cb'"	"time":"2026-12-05T20:42:54Z"
+
+$ kubectl get events -n dso202-dev --sort-by=.lastTimestamp | grep -E 'ScalingReplicaSet|Killing' | tail -6
+94s         Normal   ScalingReplicaSet   deployment/tasktracker-backend              Scaled down replica set tasktracker-backend-749d5496dd from 3 to 1
+94s         Normal   ScalingReplicaSet   deployment/tasktracker-backend              Scaled up replica set tasktracker-backend-749d5496dd from 1 to 3
+93s         Normal   Killing             pod/tasktracker-backend-749d5496dd-fdf6h    Stopping container api
+93s         Normal   Killing             pod/tasktracker-backend-749d5496dd-sw4dc    Stopping container api
+
+$ argocd app get tasktracker-dev --argocd-context localhost:8080 --show-operation | grep -E '^(Operation|Phase|Start|Finished|Message|Sync Status|Health Status):'
+Sync Status:        Synced to main (581b3d4)
+Health Status:      Healthy
+Operation:          Sync
+Phase:              Succeeded
+Start:              2026-12-06 02:42:54 +0600 +06
+Finished:           2026-12-06 02:42:54 +0600 +06
+Message:            successfully synced (all tasks run)
+```
 <!-- /AUTO:d1 -->
+
+**Outcome.** The prediction held for the result: `spec.replicas` went back to 1, the two extra Pods were terminated, and the Application ended Synced/Healthy. The OutOfSync step was never visible, though: the controller reacts to the watch event on the Deployment, not to the 60 s Git poll, so self-heal started and finished in the same second as `kubectl scale` (02:42:54). Only `kubectl get -w` and the controller log (`Initiated automated sync`) caught it.
 
 ### Drill 2: drift in staging is reported, not reverted
 
 **Prediction.** `tasktracker-staging` has no `automated` block, so Argo CD only reports the change. The Application shows OutOfSync and stays Healthy, because three running replicas are healthy. The backend keeps 3 replicas for as long as I wait, and `argocd app diff` shows `replicas: 1` in Git against `3` in the cluster. A manual `argocd app sync tasktracker-staging` brings it back to 1. The sync uses the tag `v1.0.0`, so it changes nothing else.
 
 <!-- AUTO:d2 -->
-_(filled in by ev)_
+```text
+$ kubectl get deploy tasktracker-backend -n dso202-staging; argocd app get tasktracker-staging --argocd-context localhost:8080 | grep -E '^(Sync Policy|Sync Status|Health Status)'
+NAME                  READY   UP-TO-DATE   AVAILABLE   AGE
+tasktracker-backend   1/1     1            1           3h38m
+Sync Policy:        Manual
+Sync Status:        Synced to v1.0.0 (c942652)
+Health Status:      Healthy
+
+$ date +%H:%M:%S; kubectl scale deployment tasktracker-backend -n dso202-staging --replicas=3
+02:44:48
+deployment.apps/tasktracker-backend scaled
+
+$ date +%H:%M:%S; kubectl get deploy tasktracker-backend -n dso202-staging
+02:46:48
+NAME                  READY   UP-TO-DATE   AVAILABLE   AGE
+tasktracker-backend   3/3     3            3           3h40m
+
+$ argocd app get tasktracker-staging --argocd-context localhost:8080 | grep -E '^(Sync Status|Health Status)'; argocd app get tasktracker-staging --argocd-context localhost:8080 | grep -E 'Deployment .*tasktracker-backend'
+Sync Status:        OutOfSync from v1.0.0 (c942652)
+Health Status:      Healthy
+apps   Deployment      dso202-staging  tasktracker-backend     OutOfSync  Healthy            deployment.apps/tasktracker-backend created
+
+$ argocd app diff tasktracker-staging --argocd-context localhost:8080
+
+===== apps/Deployment dso202-staging/tasktracker-backend ======
+207c207
+<   replicas: 3
+---
+>   replicas: 1
+
+$ date +%H:%M:%S; argocd app sync tasktracker-staging --argocd-context localhost:8080 | grep -E '^(Sync Revision|Phase|Message):|Deployment .*tasktracker-backend'
+02:46:55
+2026-12-06T02:46:56+06:00   apps  Deployment      dso202-staging   tasktracker-backend    OutOfSync  Healthy              
+2026-12-06T02:46:59+06:00   apps  Deployment  dso202-staging   tasktracker-backend    Synced  Healthy              
+2026-12-06T02:47:00+06:00   apps  Deployment   dso202-staging   tasktracker-backend    Synced  Healthy              deployment.apps/tasktracker-backend configured
+Sync Revision:      c9426522d0329ce611c19b01fec388f48766bf50
+Phase:              Succeeded
+Message:            successfully synced (no more tasks)
+apps   Deployment      dso202-staging  tasktracker-backend     Synced     Healthy            deployment.apps/tasktracker-backend configured
+
+$ kubectl get deploy tasktracker-backend -n dso202-staging; argocd app get tasktracker-staging --argocd-context localhost:8080 | grep -E '^(Sync Status|Health Status)'
+NAME                  READY   UP-TO-DATE   AVAILABLE   AGE
+tasktracker-backend   1/1     1            1           3h41m
+Sync Status:        Synced to v1.0.0 (c942652)
+Health Status:      Healthy
+
+$ watch-drill.sh dso202-staging tasktracker-backend tasktracker-staging 170      # started before the scale; full output:
+watching deploy/tasktracker-backend in dso202-staging and app tasktracker-staging for 170s
+02:44:44  replicas(spec/ready)=1/1  pods=1  tasktracker-staging=Synced/Healthy
+02:44:49  replicas(spec/ready)=3/1  pods=3  tasktracker-staging=OutOfSync/Progressing
+02:44:54  replicas(spec/ready)=3/3  pods=3  tasktracker-staging=OutOfSync/Healthy
+02:46:59  replicas(spec/ready)=1/1  pods=3  tasktracker-staging=Synced/Healthy
+02:47:31  replicas(spec/ready)=1/1  pods=1  tasktracker-staging=Synced/Healthy
+watch ended
+```
 <!-- /AUTO:d2 -->
+
+**Outcome.** The prediction held. Nothing reverted the drift: staging stayed at 3/3 replicas and OutOfSync for over two minutes, `argocd app diff` showed `replicas: 3` (live) against `1` (Git, tag `v1.0.0`), and one manual `argocd app sync` brought it back to 1, changing only the backend Deployment (`configured`). One detail was not predicted: for the first ~5 s the health was Progressing rather than Healthy, until the two new Pods were Ready.
 
 ### Drill 3: removing a file prunes the object
 
 **Prediction.** After `platform/dev/prune-drill.yaml` is pushed to `main`, `platform-dev` picks it up at the next poll (60 s plus up to 10 s jitter). It creates the `prune-drill` ConfigMap in `dso202-dev`. After `git rm` and a push, the next poll finds the ConfigMap in the cluster but not in Git, and `prune: true` deletes it. The namespace itself would not be pruned if `platform/dev/namespace.yaml` were removed, because it carries `argocd.argoproj.io/sync-options: Prune=false`. Argo CD would mark it as needing pruning but skip it. Deleting the namespace would delete everything in it, so that should need a deliberate manual step.
 
 <!-- AUTO:d3 -->
-_(filled in by ev)_
+```text
+$ kubectl get configmap prune-drill -n dso202-dev
+Error from server (NotFound): configmaps "prune-drill" not found
+
+$ grep -n -A1 'automated' argocd/applications/platform-dev.yaml | grep prune
+40-      prune: true
+
+# Commit 1: add the file
+
+$ git log -1 --format='%h %cd %s' --date=format:%H:%M:%S -- platform/dev/prune-drill.yaml
+c4eb9ac 02:49:36 A4 Task 8 Drill 3: add prune-drill ConfigMap to platform/dev
+
+$ git ls-remote origin refs/heads/main
+c4eb9aca4efb7ac3584c6358c6425506d0a96dec	refs/heads/main
+
+$ kubectl get configmap prune-drill -n dso202-dev -o custom-columns='NAME:.metadata.name,CREATED:.metadata.creationTimestamp,PURPOSE:.data.purpose'
+NAME          CREATED                PURPOSE
+prune-drill   2026-12-05T20:51:17Z   Task 8 Drill 3 - deleting this file from Git must delete this ConfigMap
+
+$ argocd app get platform-dev --argocd-context localhost:8080 | grep -E '^Sync Status|ConfigMap'
+Sync Status:        Synced to main (c4eb9ac)
+                           ConfigMap       dso202-dev  prune-drill              Synced                 configmap/prune-drill unchanged
+
+# Commit 2: git rm the file
+
+$ git log -1 --format='%h %cd %s' --date=format:%H:%M:%S
+857408f 02:52:24 A4 Task 8 Drill 3: remove prune-drill ConfigMap (expect prune)
+
+$ git show --stat --format= HEAD
+ assignment-4/platform/dev/prune-drill.yaml | 19 -------------------
+ 1 file changed, 19 deletions(-)
+
+$ kubectl get configmap prune-drill -n dso202-dev
+Error from server (NotFound): configmaps "prune-drill" not found
+
+$ kubectl logs -n argocd argocd-application-controller-0 --since=20m | grep '"application":"platform-dev"' | grep -oE '"time":"[^"]+"|ConfigMap:dso202-dev/prune-drill (nil-\\u003eobj|obj-\\u003enil)' | grep -B1 prune-drill | grep -v '^--' | paste - - | sed 's/\\u003e/>/' | sort -u
+"time":"2026-12-05T20:51:16Z"	ConfigMap:dso202-dev/prune-drill nil->obj
+"time":"2026-12-05T20:55:13Z"	ConfigMap:dso202-dev/prune-drill obj->nil
+
+$ argocd app get platform-dev --argocd-context localhost:8080 | grep -E '^Sync Status|Health Status'
+Sync Status:        Synced to main (857408f)
+Health Status:      Healthy
+
+$ kubectl get namespace dso202-dev -o jsonpath='{.metadata.annotations.argocd\.argoproj\.io/sync-options}{"\n"}'
+Prune=false
+
+$ watch-cm.sh      # started before commit 1 was pushed, ran through both commits; full output:
+watching configmap/prune-drill in dso202-dev and app platform-dev
+02:48:14  configmap/prune-drill=absent  platform-dev=Synced/Healthy rev=581b3d4e03a9e568d17ad
+02:51:17  configmap/prune-drill=2026-12-05T20:51:17Z  platform-dev=Synced/Healthy rev=c4eb9aca4efb7ac3584c6
+02:55:13  configmap/prune-drill=2026-12-05T20:51:17Z  platform-dev=OutOfSync/Healthy rev=857408f518d332013d
+02:55:14  configmap/prune-drill=absent  platform-dev=Synced/Healthy rev=857408f518d332013d579
+```
 <!-- /AUTO:d3 -->
+
+**Outcome.** The prediction held. Each change arrived through the Git poll, not instantly: the ConfigMap was created at 02:51:17 (commit `c4eb9ac`, plan `nil->obj`), and after `git rm` (`857408f`) platform-dev went OutOfSync at 02:55:13 and `prune: true` deleted it one second later (plan `obj->nil`). The namespace still carries `Prune=false`, so removing `namespace.yaml` would not delete `dso202-dev` and everything in it.
 
 ### Drill 4: the project rejects a kind it does not permit
 
 **Prediction.** `charts/tasktracker/templates/drill-quota.yaml` adds a `ResourceQuota` to the chart. `ResourceQuota` is not in the `dso202` project's `namespaceResourceWhitelist`, so `tasktracker-dev` cannot sync the new commit. I expect a sync error saying the resource kind is not permitted in project `dso202`; the exact text is recorded below. The workloads already running keep running. Staging is not affected, for two reasons: it reads the chart at tag `v1.0.0`, which does not contain the file, and it never syncs on its own. `git revert` of the commit removes the file, and dev returns to Synced.
 
 <!-- AUTO:d4 -->
-_(filled in by ev)_
+```text
+$ helm template tasktracker charts/tasktracker -n dso202-dev -f environments/dev/values.yaml | grep -A3 '^kind: ResourceQuota'
+kind: ResourceQuota
+metadata:
+  name: drill-quota
+  labels:
+
+$ kubectl get appproject dso202 -n argocd -o jsonpath='{range .spec.namespaceResourceWhitelist[*]}{.kind} {end}{"\n"}'
+Deployment StatefulSet Service ConfigMap ServiceAccount Job ReplicaSet Pod 
+
+# Commit 1 pushed:
+
+$ git log -3 --format='%h %cd %s' --date=format:%H:%M:%S
+4e3cd09 02:59:39 Revert "A4 Task 8 Drill 4: add ResourceQuota to the chart (expect project rejection)"
+9df69e1 02:56:48 A4 Task 8 Drill 4: add ResourceQuota to the chart (expect project rejection)
+857408f 02:52:24 A4 Task 8 Drill 3: remove prune-drill ConfigMap (expect prune)
+
+$ git show --stat --format= 9df69e1
+ .../charts/tasktracker/templates/drill-quota.yaml  | 22 ++++++++++++++++++++++
+ 1 file changed, 22 insertions(+)
+
+$ watch-d4.sh      # started before commit 1 was pushed; rev = last 8 hex digits of the synced commit; full output:
+watching tasktracker-dev / tasktracker-staging (sync/health, last operation) and dso202-dev pods
+02:55:51  dev=Synced/Healthy 4644d088 op=Succeeded staging=Synced/Healthy runningPods(dev)=3 drill-quota=0 | successfully synced (all tasks run)
+02:58:19  dev=OutOfSync/Healthy 895fd73b op=Running staging=Synced/Healthy runningPods(dev)=3 drill-quota=0 | one or more synchronization tasks are not valid: resource :ResourceQuota is not permitted in project dso202. R
+03:00:41  dev=Synced/Healthy 6b7e7666 op=Running staging=Synced/Healthy runningPods(dev)=3 drill-quota=0 | one or more synchronization tasks are not valid: resource :ResourceQuota is not permitted in project dso202. R
+03:06:22  dev=Synced/Healthy 6b7e7666 op=Failed staging=Synced/Healthy runningPods(dev)=3 drill-quota=0 | one or more synchronization tasks are not valid: resource :ResourceQuota is not permitted in project dso202 (r
+
+# The refusal, as recorded by Argo CD:
+
+$ kubectl get application tasktracker-dev -n argocd -o jsonpath='phase:    {.status.operationState.phase}{"\n"}revision: {.status.operationState.syncResult.revision}{"\n"}started:  {.status.operationState.startedAt}{"\n"}finished: {.status.operationState.finishedAt}{"\n"}message:  {.status.operationState.message}{"\n"}'
+phase:    Failed
+revision: 9df69e11ebe40e2d85fb481d5b35faa2895fd73b
+started:  2026-12-05T20:58:19Z
+finished: 2026-12-05T21:06:21Z
+message:  one or more synchronization tasks are not valid: resource :ResourceQuota is not permitted in project dso202 (retried 5 times).
+
+# Nothing was applied and nothing running was touched; staging is unaffected:
+
+$ kubectl get resourcequota -n dso202-dev
+NAME       REQUEST                                                                                                                                               LIMIT                                             AGE
+ns-quota   persistentvolumeclaims: 1/4, pods: 3/8, requests.cpu: 175m/500m, requests.memory: 224Mi/512Mi, services.loadbalancers: 0/0, services.nodeports: 1/1   limits.cpu: 850m/2, limits.memory: 576Mi/1200Mi   5h1m
+
+$ kubectl get pods -n dso202-dev
+NAME                                    READY   STATUS      RESTARTS   AGE
+tasktracker-backend-749d5496dd-2xwdw    1/1     Running     0          4h42m
+tasktracker-db-0                        1/1     Running     0          4h43m
+tasktracker-frontend-86ccbfdd8c-kb6gh   1/1     Running     0          4h41m
+tasktracker-smoke-test-9ql79            0/1     Completed   0          4h41m
+
+$ argocd app get tasktracker-dev --argocd-context localhost:8080 | grep -E '^(Sync Status|Health Status)'
+Sync Status:        Synced to main (4e3cd09)
+Health Status:      Healthy
+
+$ argocd app get tasktracker-staging --argocd-context localhost:8080 | grep -E '^(Sync Status|Health Status)'
+Sync Status:        Synced to v1.0.0 (c942652)
+Health Status:      Healthy
+
+$ git ls-tree -r --name-only v1.0.0 -- charts/tasktracker/templates | grep -c drill-quota
+0
+```
 <!-- /AUTO:d4 -->
+
+**Outcome.** The prediction held. Argo CD refused the whole sync before applying anything: `resource :ResourceQuota is not permitted in project dso202`. Only the platform's `ns-quota` exists, the same three Pods kept running with no restarts, and staging stayed Synced to `v1.0.0`, which does not contain the file. One thing I did not expect: the live state was back to Synced on the revert (`4e3cd09`) by 03:00:41, but the failed auto-sync kept retrying with `9df69e1` pinned, and only ended as `Failed (retried 5 times)` at 21:06:21Z, because `retry.limit: 5` belongs to that operation and not to the newest commit. Until the next change, the UI therefore shows the app as Synced/Healthy with a failed last sync.
 
 ---
 
