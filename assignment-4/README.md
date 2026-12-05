@@ -120,7 +120,7 @@ The bootstrap layer (`bootstrap/`) is the one exception. Argo CD does not manage
     | kubeseal --format yaml > platform/dev/tasktracker-credentials.sealed.yaml
   ```
   Only the SealedSecret is committed. The controller in the cluster turns it into the Secret `tasktracker-credentials`. The chart only refers to that Secret by name (`credentials.existingSecret`, contract C3) and never renders a Secret.
-- **The sealing key never enters the repository.** It is backed up to `~/dso202-keys/sealing-key.backup.yaml`, outside the repository, with mode `600`. A fresh backup is taken after each rebuild, because the controller adds a new key every 30 days and the backup must contain all of them.
+- **The sealing key never enters the repository.** It is backed up to `~/dso202-keys/sealing-key.backup.yaml`, outside the repository, with mode `600`. On the laptop used for Tasks 5-9 the folder is `dso202-keys/` next to the repository folder (`../../dso202-keys` from `assignment-4/`), and the previous backup is kept as a dated copy. A fresh backup is taken after each rebuild, because the controller adds a new key every 30 days and the backup must contain all of them.
 - **Git history was checked**, both for every credential value and for its base64 form, with `git log --all -S'<value>'`. No commit contains any of them (`docs/evidence.md`, Task 4.5).
 
 ## 7. Rebuild from scratch
@@ -270,3 +270,15 @@ Disadvantages:
 | Database contents | Git versions configuration, not data | Scheduled backups (`pg_dump`, volume snapshots or Velero) with regularly tested restores, or a managed database service. Schema migrations are versioned in Git, but the rows are not. |
 
 The kind cluster itself (`kind create cluster`) and the container images (built and pushed outside this repository) are also outside the loop. In production they belong to infrastructure-as-code and the CI pipeline.
+
+**What the Task 9 rebuild showed** (`docs/evidence.md`, 9.1-9.8). From deleting the old cluster to a fresh key backup took 7 min 46 s (03:09:44 to 03:17:30). Four things had to be done by hand, which are exactly the rows of the table above:
+1. Create the cluster.
+2. Restore the sealing key before the controller existed. The certificate fingerprint was the same before and after, and the controller logged `registered private key` instead of generating a new one.
+3. Apply `bootstrap/argocd` and `bootstrap/root`.
+4. Sync staging once, because its policy is manual.
+
+Everything else came from Git, in wave order: `sealed-secrets` Healthy at +0:27, `platform-*` at +0:29 (the SealedSecrets from Git decrypted with the restored key), `tasktracker-dev` at +2:43. Two things did not come back:
+- **The database rows.** Both environments restarted from the seed data, so the tasks created before the rebuild are gone.
+- **The `reviewer` password.** It is not in Git, so `reviewer` can log in again only after `argocd account update-password --account reviewer`. The admin password is also new, because `argocd-initial-admin-secret` is generated per installation.
+
+Both gaps are the "outside GitOps" rows of the table, seen in practice.

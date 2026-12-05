@@ -1534,49 +1534,454 @@ $ git ls-tree -r --name-only v1.0.0 -- charts/tasktracker/templates | grep -c dr
 ### 9.1 Before
 
 <!-- AUTO:t9-before -->
-_(filled in by ev)_
+```text
+$ date '+%Y-%m-%d %H:%M:%S %Z'
+2026-12-06 03:09:44 +06
+
+$ git log --oneline -1; git status -sb | head -1
+e51f0ec A4 Tasks 6 and 8: logs rule and project fix evidence, all four drills
+## main...origin/main
+
+$ kubectl get applications -n argocd
+NAME                  SYNC STATUS   HEALTH STATUS
+platform-dev          Synced        Healthy
+platform-staging      Synced        Healthy
+root                  Synced        Healthy
+sealed-secrets        Synced        Healthy
+tasktracker-dev       Synced        Healthy
+tasktracker-staging   Synced        Healthy
+
+$ kubectl get pods -n dso202-dev; kubectl get pods -n dso202-staging
+NAME                                    READY   STATUS      RESTARTS   AGE
+tasktracker-backend-749d5496dd-2xwdw    1/1     Running     0          4h45m
+tasktracker-db-0                        1/1     Running     0          4h46m
+tasktracker-frontend-86ccbfdd8c-kb6gh   1/1     Running     0          4h44m
+tasktracker-smoke-test-9ql79            0/1     Completed   0          4h44m
+NAME                                    READY   STATUS      RESTARTS   AGE
+tasktracker-backend-bcb65bf4b-gwfgz     1/1     Running     0          4h3m
+tasktracker-db-0                        1/1     Running     0          4h3m
+tasktracker-frontend-7dd4c5f689-kjxvz   1/1     Running     0          4h3m
+tasktracker-smoke-test-226dc            0/1     Completed   0          22m
+
+$ kubectl get secret -n sealed-secrets -l sealedsecrets.bitnami.com/sealed-secrets-key -o custom-columns=NAME:.metadata.name,CREATED:.metadata.creationTimestamp
+NAME                      CREATED
+sealed-secrets-keyfc7vz   2026-12-05T16:04:27Z
+
+$ kubeseal --controller-namespace sealed-secrets --controller-name sealed-secrets-controller --fetch-cert | openssl x509 -noout -fingerprint -sha256
+sha256 Fingerprint=BD:AA:5D:13:CF:60:5F:89:CE:8B:8B:E5:F1:5D:94:F8:ED:C6:5E:3D:69:61:56:6B:B6:B2:F9:B1:AA:01:CA:BF
+
+$ curl -s http://localhost:8090/api/tasks | grep -o '"id":[0-9]*' | wc -l | sed 's/^/dev tasks in the database: /'
+dev tasks in the database: 3
+
+$ ls -l ../../dso202-keys/
+total 8
+-rw------- 1 pema pema 7095 Dec  5 22:04 sealing-key.backup.yaml
+```
 <!-- /AUTO:t9-before -->
 
 ### 9.2 Delete and recreate the cluster
 
 <!-- AUTO:t9-cluster -->
-_(filled in by ev)_
+```text
+$ pkill -f '[k]ubectl port-forward'; pgrep -fc '[k]ubectl port-forward' || true
+0
+
+$ date '+%H:%M:%S'; kind delete cluster --name dso202-gitops
+03:10:01
+Deleting cluster "dso202-gitops" ...
+Deleted nodes: ["dso202-gitops-control-plane"]
+
+$ kind get clusters; docker ps --filter name=dso202-gitops --format '{{.Names}}' | wc -l
+No kind clusters found.
+0
+
+$ date '+%H:%M:%S'; kind create cluster --name dso202-gitops --config cluster/kind-cluster.yaml
+03:10:03
+Creating cluster "dso202-gitops" ...
+ • Ensuring node image (kindest/node:v1.36.1) 🖼  ...
+ ✓ Ensuring node image (kindest/node:v1.36.1) 🖼
+ • Preparing nodes 📦   ...
+ ✓ Preparing nodes 📦 
+ • Writing configuration 📜  ...
+ ✓ Writing configuration 📜
+ • Starting control-plane 🕹️  ...
+ ✓ Starting control-plane 🕹️
+ • Installing CNI 🔌  ...
+ ✓ Installing CNI 🔌
+ • Installing StorageClass 💾  ...
+ ✓ Installing StorageClass 💾
+Set kubectl context to "kind-dso202-gitops"
+You can now use your cluster with:
+
+kubectl cluster-info --context kind-dso202-gitops
+
+Thanks for using kind! 😊
+
+$ date '+%H:%M:%S'; kubectl config current-context; kubectl get nodes
+03:10:17
+kind-dso202-gitops
+NAME                          STATUS     ROLES           AGE   VERSION
+dso202-gitops-control-plane   NotReady   control-plane   4s    v1.36.1
+
+$ docker ps --filter name=dso202-gitops --format '{{.Names}}   {{.Ports}}'
+dso202-gitops-control-plane   0.0.0.0:30080->30080/tcp, 127.0.0.1:33875->6443/tcp
+
+$ kubectl get namespaces
+NAME                 STATUS   AGE
+default              Active   4s
+kube-node-lease      Active   4s
+kube-public          Active   4s
+kube-system          Active   4s
+local-path-storage   Active   0s
+```
 <!-- /AUTO:t9-cluster -->
 
 ### 9.3 Restore the sealing key first
 
 <!-- AUTO:t9-key -->
-_(filled in by ev)_
+```text
+$ kubectl get namespace sealed-secrets 2>&1; kubectl get crd sealedsecrets.bitnami.com 2>&1
+Error from server (NotFound): namespaces "sealed-secrets" not found
+Error from server (NotFound): customresourcedefinitions.apiextensions.k8s.io "sealedsecrets.bitnami.com" not found
+
+$ kubectl create namespace sealed-secrets
+namespace/sealed-secrets created
+
+# strip-key.py drops resourceVersion, uid, creationTimestamp from the List (they belong to the old cluster) and writes to stdout; the key is never printed or copied.
+
+$ strip-key.py < ../../dso202-keys/sealing-key.backup.yaml | kubectl apply -f -
+secret/sealed-secrets-keyfc7vz created
+
+$ kubectl get secret -n sealed-secrets -l sealedsecrets.bitnami.com/sealed-secrets-key --show-labels
+NAME                      TYPE                DATA   AGE   LABELS
+sealed-secrets-keyfc7vz   kubernetes.io/tls   2      0s    sealedsecrets.bitnami.com/sealed-secrets-key=active
+```
 <!-- /AUTO:t9-key -->
 
 ### 9.4 Bootstrap (nothing else applied by hand)
 
 <!-- AUTO:t9-bootstrap -->
-_(filled in by ev)_
+```text
+$ date '+%H:%M:%S'; kubectl apply -k bootstrap/argocd --server-side --force-conflicts
+03:10:33
+namespace/argocd serverside-applied
+customresourcedefinition.apiextensions.k8s.io/applications.argoproj.io serverside-applied
+customresourcedefinition.apiextensions.k8s.io/applicationsets.argoproj.io serverside-applied
+customresourcedefinition.apiextensions.k8s.io/appprojects.argoproj.io serverside-applied
+serviceaccount/argocd-application-controller serverside-applied
+serviceaccount/argocd-applicationset-controller serverside-applied
+serviceaccount/argocd-dex-server serverside-applied
+serviceaccount/argocd-notifications-controller serverside-applied
+serviceaccount/argocd-redis serverside-applied
+serviceaccount/argocd-repo-server serverside-applied
+serviceaccount/argocd-server serverside-applied
+role.rbac.authorization.k8s.io/argocd-application-controller serverside-applied
+role.rbac.authorization.k8s.io/argocd-applicationset-controller serverside-applied
+role.rbac.authorization.k8s.io/argocd-dex-server serverside-applied
+role.rbac.authorization.k8s.io/argocd-notifications-controller serverside-applied
+role.rbac.authorization.k8s.io/argocd-redis serverside-applied
+role.rbac.authorization.k8s.io/argocd-server serverside-applied
+clusterrole.rbac.authorization.k8s.io/argocd-application-controller serverside-applied
+clusterrole.rbac.authorization.k8s.io/argocd-applicationset-controller serverside-applied
+clusterrole.rbac.authorization.k8s.io/argocd-server serverside-applied
+rolebinding.rbac.authorization.k8s.io/argocd-application-controller serverside-applied
+rolebinding.rbac.authorization.k8s.io/argocd-applicationset-controller serverside-applied
+rolebinding.rbac.authorization.k8s.io/argocd-dex-server serverside-applied
+rolebinding.rbac.authorization.k8s.io/argocd-notifications-controller serverside-applied
+rolebinding.rbac.authorization.k8s.io/argocd-redis serverside-applied
+rolebinding.rbac.authorization.k8s.io/argocd-server serverside-applied
+clusterrolebinding.rbac.authorization.k8s.io/argocd-application-controller serverside-applied
+clusterrolebinding.rbac.authorization.k8s.io/argocd-applicationset-controller serverside-applied
+clusterrolebinding.rbac.authorization.k8s.io/argocd-server serverside-applied
+configmap/argocd-cm serverside-applied
+configmap/argocd-cmd-params-cm serverside-applied
+configmap/argocd-gpg-keys-cm serverside-applied
+configmap/argocd-notifications-cm serverside-applied
+configmap/argocd-rbac-cm serverside-applied
+configmap/argocd-ssh-known-hosts-cm serverside-applied
+configmap/argocd-tls-certs-cm serverside-applied
+secret/argocd-notifications-secret serverside-applied
+secret/argocd-secret serverside-applied
+service/argocd-applicationset-controller serverside-applied
+service/argocd-dex-server serverside-applied
+service/argocd-metrics serverside-applied
+service/argocd-notifications-controller-metrics serverside-applied
+service/argocd-redis serverside-applied
+service/argocd-repo-server serverside-applied
+service/argocd-server serverside-applied
+service/argocd-server-metrics serverside-applied
+deployment.apps/argocd-applicationset-controller serverside-applied
+deployment.apps/argocd-dex-server serverside-applied
+deployment.apps/argocd-notifications-controller serverside-applied
+deployment.apps/argocd-redis serverside-applied
+deployment.apps/argocd-repo-server serverside-applied
+deployment.apps/argocd-server serverside-applied
+statefulset.apps/argocd-application-controller serverside-applied
+networkpolicy.networking.k8s.io/argocd-application-controller-network-policy serverside-applied
+networkpolicy.networking.k8s.io/argocd-applicationset-controller-network-policy serverside-applied
+networkpolicy.networking.k8s.io/argocd-dex-server-network-policy serverside-applied
+networkpolicy.networking.k8s.io/argocd-notifications-controller-network-policy serverside-applied
+networkpolicy.networking.k8s.io/argocd-redis-network-policy serverside-applied
+networkpolicy.networking.k8s.io/argocd-repo-server-network-policy serverside-applied
+networkpolicy.networking.k8s.io/argocd-server-network-policy serverside-applied
+
+$ kubectl wait --for=condition=Available deployment --all -n argocd --timeout=1800s
+deployment.apps/argocd-applicationset-controller condition met
+deployment.apps/argocd-dex-server condition met
+deployment.apps/argocd-notifications-controller condition met
+deployment.apps/argocd-redis condition met
+deployment.apps/argocd-repo-server condition met
+deployment.apps/argocd-server condition met
+
+$ kubectl rollout status statefulset/argocd-application-controller -n argocd --timeout=1800s
+partitioned roll out complete: 1 new pods have been updated...
+
+$ date '+%H:%M:%S'; kubectl get pods -n argocd
+03:13:06
+NAME                                                READY   STATUS    RESTARTS   AGE
+argocd-application-controller-0                     1/1     Running   0          2m31s
+argocd-applicationset-controller-58bb5c7479-2zncf   1/1     Running   0          2m31s
+argocd-dex-server-dd6b85d9c-rrrrc                   1/1     Running   0          2m31s
+argocd-notifications-controller-6b85c65458-4g67v    1/1     Running   0          2m31s
+argocd-redis-869b85489d-v9kdb                       1/1     Running   0          2m31s
+argocd-repo-server-687846546d-7hsx7                 1/1     Running   0          2m31s
+argocd-server-7474bb8f76-kwkdl                      1/1     Running   0          2m31s
+
+$ kubectl apply -f bootstrap/root
+appproject.argoproj.io/platform created
+Warning: metadata.finalizers: "resources-finalizer.argocd.argoproj.io": prefer a domain-qualified finalizer name including a path (/) to avoid accidental conflicts with other finalizer writers
+application.argoproj.io/root created
+
+# Nothing else is applied by hand from here on.
+```
 <!-- /AUTO:t9-bootstrap -->
 
 ### 9.5 Applications coming up in wave order
 
 <!-- AUTO:t9-waves -->
-_(filled in by ev)_
+```text
+$ wait-apps.sh --except tasktracker-staging 2400
+watching Applications in argocd (start 03:13:07, timeout 2400s)
++00:00  root                   /
++00:06  root                   OutOfSync/Missing
++00:08  root                   OutOfSync/Healthy
++00:08  sealed-secrets         /
++00:10  root                   OutOfSync/Progressing
++00:12  sealed-secrets         Synced/Progressing
++00:27  platform-dev           OutOfSync/Healthy
++00:27  platform-staging       OutOfSync/Healthy
++00:27  root                   OutOfSync/Healthy
++00:27  sealed-secrets         Synced/Healthy
++00:29  platform-dev           Synced/Healthy
++00:29  platform-staging       Synced/Healthy
++00:29  root                   Synced/Healthy
++00:29  tasktracker-dev        OutOfSync/Missing
++00:29  tasktracker-staging    OutOfSync/Missing
++00:31  root                   Synced/Progressing
++00:31  tasktracker-dev        OutOfSync/Progressing
++02:21  tasktracker-dev        Synced/Progressing
++02:43  root                   Synced/Healthy
++02:43  tasktracker-dev        Synced/Healthy
+all Applications Synced/Healthy after 2m43s
+
+# The controller adopted the restored key (no new key was generated) and decrypted the SealedSecrets from Git:
+
+$ kubectl get secret -n sealed-secrets -l sealedsecrets.bitnami.com/sealed-secrets-key -o custom-columns=NAME:.metadata.name,CREATED:.metadata.creationTimestamp
+NAME                      CREATED
+sealed-secrets-keyfc7vz   2026-12-05T21:10:26Z
+
+$ kubectl logs -n sealed-secrets deploy/sealed-secrets-controller | grep -iE 'key|certificate' | head -6 | cut -c1-140
+time=2026-12-05T21:13:32.506Z level=INFO msg="Searching for existing private keys"
+time=2026-12-05T21:13:32.517Z level=INFO msg="registered private key" secretname=sealed-secrets-keyfc7vz
+time=2026-12-05T21:13:34.382Z level=INFO msg=Updating key=dso202-dev/tasktracker-credentials
+time=2026-12-05T21:13:34.422Z level=INFO msg=Updating key=dso202-staging/tasktracker-credentials
+
+$ kubeseal --controller-namespace sealed-secrets --controller-name sealed-secrets-controller --fetch-cert | openssl x509 -noout -fingerprint -sha256
+sha256 Fingerprint=BD:AA:5D:13:CF:60:5F:89:CE:8B:8B:E5:F1:5D:94:F8:ED:C6:5E:3D:69:61:56:6B:B6:B2:F9:B1:AA:01:CA:BF
+
+$ kubectl get sealedsecret -A
+NAMESPACE        NAME                      STATUS   SYNCED   AGE
+dso202-dev       tasktracker-credentials            True     2m33s
+dso202-staging   tasktracker-credentials            True     2m33s
+
+$ kubectl get pods -n dso202-dev --sort-by=.metadata.creationTimestamp -o custom-columns='POD:.metadata.name,CREATED:.metadata.creationTimestamp,READY_AT:.status.conditions[?(@.type=="Ready")].lastTransitionTime,PHASE:.status.phase'
+POD                                     CREATED                READY_AT               PHASE
+tasktracker-db-0                        2026-12-05T21:13:36Z   2026-12-05T21:14:52Z   Running
+tasktracker-backend-749d5496dd-f5dd8    2026-12-05T21:14:52Z   2026-12-05T21:15:27Z   Running
+tasktracker-frontend-86ccbfdd8c-pvx5w   2026-12-05T21:15:27Z   2026-12-05T21:15:49Z   Running
+tasktracker-smoke-test-6kkp6            2026-12-05T21:15:49Z   2026-12-05T21:15:59Z   Succeeded
+```
 <!-- /AUTO:t9-waves -->
 
 ### 9.6 Sign in and sync staging
 
 <!-- AUTO:t9-staging -->
-_(filled in by ev)_
+```text
+$ kubectl port-forward svc/argocd-server -n argocd 8080:443 &
+
+$ argocd admin initial-password -n argocd | wc -l      # exists; the password itself is not shown
+1
+
+$ argocd login localhost:8080 --username admin --password "$(argocd admin initial-password -n argocd | head -1)" --insecure
+'admin:login' logged in successfully
+Context 'localhost:8080' updated
+
+$ argocd context
+CURRENT  NAME            SERVER
+*        localhost:8080  localhost:8080
+         reviewer        localhost:8080
+
+$ argocd account get-user-info --argocd-context localhost:8080
+Logged In: true
+Username: admin
+Issuer: argocd
+Groups: 
+
+$ argocd app get tasktracker-staging --argocd-context localhost:8080 | grep -E '^(Target|Sync Policy|Sync Status|Health Status)|Target:'
+  Target:           v1.0.0
+Sync Policy:        Manual
+Sync Status:        OutOfSync from v1.0.0 (c942652)
+Health Status:      Missing
+
+$ date '+%H:%M:%S'; argocd app sync tasktracker-staging --argocd-context localhost:8080 --timeout 1200 | sed -n '/^Operation:/,$p'
+03:16:30
+Operation:          Sync
+Sync Revision:      c9426522d0329ce611c19b01fec388f48766bf50
+Phase:              Succeeded
+Start:              2026-12-06 03:16:30 +0600 +06
+Finished:           2026-12-06 03:16:59 +0600 +06
+Duration:           29s
+Message:            successfully synced (no more tasks)
+
+GROUP  KIND            NAMESPACE       NAME                    STATUS     HEALTH   HOOK      MESSAGE
+       ServiceAccount  dso202-staging  tasktracker-backend     Synced                        serviceaccount/tasktracker-backend created
+       ConfigMap       dso202-staging  tasktracker-config      Synced                        configmap/tasktracker-config created
+       Service         dso202-staging  tasktracker-db          Synced     Healthy            service/tasktracker-db created
+       Service         dso202-staging  tasktracker-backend     Synced     Healthy            service/tasktracker-backend created
+       Service         dso202-staging  tasktracker-frontend    Synced     Healthy            service/tasktracker-frontend created
+apps   StatefulSet     dso202-staging  tasktracker-db          Synced     Healthy            statefulset rolling update complete 1 pods at revision tasktracker-db-5f9467fcfd...
+apps   Deployment      dso202-staging  tasktracker-backend     Synced     Healthy            deployment.apps/tasktracker-backend created
+apps   Deployment      dso202-staging  tasktracker-frontend    Synced     Healthy            deployment.apps/tasktracker-frontend created
+batch  Job             dso202-staging  tasktracker-smoke-test  Succeeded  Synced   PostSync  Reached expected number of succeeded pods
+
+$ wait-apps.sh 1200      # started BEFORE the sync; full output:
+watching Applications in argocd (start 03:16:26, timeout 1200s)
++00:00  platform-dev           Synced/Healthy
++00:00  platform-staging       Synced/Healthy
++00:00  root                   Synced/Healthy
++00:00  sealed-secrets         Synced/Healthy
++00:00  tasktracker-dev        Synced/Healthy
++00:00  tasktracker-staging    OutOfSync/Missing
++00:06  root                   Synced/Progressing
++00:06  tasktracker-staging    OutOfSync/Progressing
++00:22  tasktracker-staging    Synced/Progressing
++00:28  root                   Synced/Healthy
++00:28  tasktracker-staging    Synced/Healthy
+all Applications Synced/Healthy after 0m28s
+```
 <!-- /AUTO:t9-staging -->
 
 ### 9.7 Both environments work
 
 <!-- AUTO:t9-verify -->
-_(filled in by ev)_
+```text
+$ kubectl port-forward -n dso202-dev     svc/tasktracker-backend  8090:8080 &
+$ kubectl port-forward -n dso202-staging svc/tasktracker-frontend 8081:8080 &
+$ kubectl port-forward -n dso202-staging svc/tasktracker-backend  8091:8080 &
+
+$ kubectl get applications -n argocd
+NAME                  SYNC STATUS   HEALTH STATUS
+platform-dev          Synced        Healthy
+platform-staging      Synced        Healthy
+root                  Synced        Healthy
+sealed-secrets        Synced        Healthy
+tasktracker-dev       Synced        Healthy
+tasktracker-staging   Synced        Healthy
+
+$ kubectl get pods -n dso202-dev; kubectl get pods -n dso202-staging
+NAME                                    READY   STATUS      RESTARTS   AGE
+tasktracker-backend-749d5496dd-f5dd8    1/1     Running     0          2m25s
+tasktracker-db-0                        1/1     Running     0          3m41s
+tasktracker-frontend-86ccbfdd8c-pvx5w   1/1     Running     0          110s
+tasktracker-smoke-test-6kkp6            0/1     Completed   0          88s
+NAME                                    READY   STATUS      RESTARTS   AGE
+tasktracker-backend-bcb65bf4b-5xwqm     1/1     Running     0          37s
+tasktracker-db-0                        1/1     Running     0          47s
+tasktracker-frontend-7dd4c5f689-d9589   1/1     Running     0          31s
+tasktracker-smoke-test-ps7l6            0/1     Completed   0          24s
+
+$ kubectl logs -n dso202-dev job/tasktracker-smoke-test | tail -1
+smoke test passed on attempt 1: http://tasktracker-backend:8080/api/tasks
+
+$ kubectl logs -n dso202-staging job/tasktracker-smoke-test | tail -1
+smoke test passed on attempt 1: http://tasktracker-backend:8080/api/tasks
+
+$ curl -s -o /dev/null -w 'dev frontend     http://localhost:30080 -> HTTP %{http_code}\n' http://localhost:30080/; curl -s -o /dev/null -w 'staging frontend http://localhost:8081  -> HTTP %{http_code}\n' http://localhost:8081/
+dev frontend     http://localhost:30080 -> HTTP 200
+staging frontend http://localhost:8081  -> HTTP 200
+
+$ curl -s http://localhost:8090/api/status; echo; curl -s http://localhost:8091/api/status; echo
+{"status":"ok","db":"connected"}
+{"status":"ok","db":"connected"}
+
+# The database is rebuilt from the seed data: the rows created before the rebuild are gone (data is outside GitOps, Q6 b).
+
+$ curl -s http://localhost:8090/api/tasks | grep -o '"id":[0-9]*' | wc -l | sed 's/^/dev tasks: /'; curl -s http://localhost:8091/api/tasks | grep -o '"id":[0-9]*' | wc -l | sed 's/^/staging tasks: /'
+dev tasks: 3
+staging tasks: 3
+
+$ curl -s -X POST http://localhost:8090/api/tasks -H 'Content-Type: application/json' -d '{"title":"Task 9 rebuild check (dev)","description":"created after the rebuild","status":"pending"}'; echo
+{"id":4,"title":"Task 9 rebuild check (dev)","description":"created after the rebuild","status":"pending","created_at":"2026-12-05T21:17:18.430Z"}
+
+$ curl -s -X POST http://localhost:8091/api/tasks -H 'Content-Type: application/json' -d '{"title":"Task 9 rebuild check (staging)","description":"created after the rebuild","status":"pending"}'; echo
+{"id":4,"title":"Task 9 rebuild check (staging)","description":"created after the rebuild","status":"pending","created_at":"2026-12-05T21:17:18.476Z"}
+
+$ curl -s http://localhost:8090/api/tasks | grep -o '"title":"[^"]*"'; echo; curl -s http://localhost:8091/api/tasks | grep -o '"title":"[^"]*"'
+"title":"Set up kind cluster"
+"title":"Write namespace manifest"
+"title":"Wire ConfigMap and Secret"
+"title":"Task 9 rebuild check (dev)"
+
+"title":"Set up kind cluster"
+"title":"Write namespace manifest"
+"title":"Wire ConfigMap and Secret"
+"title":"Task 9 rebuild check (staging)"
+
+$ kubectl exec -n dso202-dev tasktracker-db-0 -- psql -U "$(kubectl get secret tasktracker-credentials -n dso202-dev -o jsonpath='{.data.POSTGRES_USER}' | base64 -d)" -d taskdb -tAc 'select count(*) from tasks'
+4
+```
 <!-- /AUTO:t9-verify -->
 
 ### 9.8 Fresh key backup from the rebuilt cluster
 
 <!-- AUTO:t9-backup -->
-_(filled in by ev)_
+```text
+$ cp -p ../../dso202-keys/sealing-key.backup.yaml ../../dso202-keys/sealing-key.backup.2026-12-05.yaml
+
+$ kubectl get secret -n sealed-secrets -l sealedsecrets.bitnami.com/sealed-secrets-key -o yaml > ../../dso202-keys/sealing-key.backup.yaml
+
+$ chmod 600 ../../dso202-keys/*.yaml
+
+$ ls -la ../../dso202-keys/
+total 32
+drwx------ 2 pema pema  4096 Dec  6 03:17 .
+drwxr-xr-x 4 pema pema  4096 Dec  5 22:04 ..
+-rw------- 1 pema pema  7095 Dec  5 22:04 sealing-key.backup.2026-12-05.yaml
+-rw------- 1 pema pema 14102 Dec  6 03:17 sealing-key.backup.yaml
+
+# keycmp.py compares the two files by key name and the first 12 hex digits of SHA-256(tls.key); no key material is printed.
+
+$ keycmp.py ../../dso202-keys/sealing-key.backup.2026-12-05.yaml ../../dso202-keys/sealing-key.backup.yaml
+previous: {'sealed-secrets-keyfc7vz': 'c5e3cfbacead'}
+new:      {'sealed-secrets-keyfc7vz': 'c5e3cfbacead'}
+same keys: True
+
+$ git -C .. status --short --ignored | grep -c dso202-keys || true
+0
+
+$ date '+%Y-%m-%d %H:%M:%S %Z'
+2026-12-06 03:17:30 +06
+```
 <!-- /AUTO:t9-backup -->
 
 Answer Q6: README section 9.
